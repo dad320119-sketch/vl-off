@@ -646,3 +646,73 @@ async function confirmApproveRep(repId){
     }catch(e){toast("Ошибка сети: "+e.message);}
   };
 })();
+// === БЛОК «НЕТ ПО СОСЕДСТВУ» + ЖИВОЙ ТАЙМЕР ДЛИТЕЛЬНОСТИ И НОРМАТИВ 4 ЧАСА ===
+(function(){
+  let b=$("syncHdrBtn");
+  if(b)b.onclick=async()=>{toast("🔄 Обновлено");await syncAll();};
+})();
+
+function durAndNorm(startedAt){
+  let mins=Math.max(1,Math.floor((vlNow()-Number(startedAt||vlNow()))/60000));
+  let h=Math.floor(mins/60),m=mins%60;
+  let durStr=h>0?(h+" ч. "+m+" мин."):(m+" мин.");
+  let normStr=h>=4?"(превышает 4 часа)":"(идёт "+durStr+", норматив 4 часа)";
+  return normStr;
+}
+
+const _origRenderHouse3=renderHouse;
+renderHouse=function(id){
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  if(houseSubTab!=="off"){_origRenderHouse3(id);return;}
+
+  swState={hot:true,cold:true,elec:true,heat:true};
+  let now=vlNow(),todayStr=vlDayKey(now);
+  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
+  let hReps=reports.filter(r=>r.house_id===hObj.id&&vlDayKey(r.created_at)===todayStr);
+  let subbed=localStorage.getItem("vl_sub_"+hObj.id)==="1";
+  let mySt=String(hObj.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+
+  let top='<div class="row-sb" style="margin-bottom:6px"><button class="lnk" onclick="openHome()">← На главную</button><button class="lnk" onclick="setMyHome(\''+hObj.id+'\')">🏠 Сделать моим домом</button></div>';
+  top+='<h1 style="font-size:24px;font-weight:700;margin-top:6px;position:relative"><span style="cursor:pointer;padding-right:6px" onclick="toggleHouseMenu()">≡</span>'+esc(hObj.addr)+'<div id="vlHMenu" style="display:none;position:absolute;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px 0;z-index:50;min-width:200px;font-size:15px;font-weight:500"><div style="padding:9px 14px;cursor:pointer;font-weight:700;background:#f4f6f8" onclick="houseSubTab=\'off\';renderHouse(\''+hObj.id+'\')">Отключения</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'hist\';renderHouse(\''+hObj.id+'\')">История отключений</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'info\';renderHouse(\''+hObj.id+'\')">Информация о доме</div></div></h1>';
+  top+='<div style="color:var(--sub);font-size:14px;margin:3px 0 10px">'+esc(hObj.district)+(hObj.is_custom?' • <i>Новый квартал</i>':'')+'</div>';
+  top+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span class="ico-c" style="background:#1565c0;font-weight:900">+</span><button class="lnk" onclick="toggleSub(\''+hObj.id+'\')">'+(subbed?'Вы подписаны на уведомления':'Подписаться на уведомления об отключении воды и света')+'</button></div>';
+  top+='<div class="sub-pill">'+Number(hObj.subs||50)+' подписчиков</div>';
+
+  let cards="";
+  activeKinds().forEach(k=>{
+    let o=hAct.find(x=>x.kind===k);
+    let kr=hReps.filter(r=>r.kind===k);
+    let sameSt=outages.filter(x=>x.status==="active"&&x.kind===k&&x.house_id!==hObj.id&&mySt&&String(x.addr||"").toLowerCase().startsWith(mySt+" "));
+    let neighList=sameSt.length?sameSt:outages.filter(x=>x.status==="active"&&x.kind===k&&x.house_id!==hObj.id&&x.district===hObj.district).slice(0,5);
+    if(!o&&!kr.length&&!neighList.length)return;
+
+    cards+='<div style="padding:12px 0;border-bottom:1px solid var(--brd)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span class="ico-c" style="background:'+CATS[k].bg+'">'+CATS[k].ico+'</span><b style="font-size:16px">'+CATS[k].n+'</b></div>';
+    if(o){
+      let endT=Number(o.end_at||0)>0?("до "+vlFmt(o.end_at,true)):"время окончания неизвестно";
+      cards+='<div class="st-red">'+endT+' &nbsp;<span style="color:var(--sub);font-weight:400">'+durAndNorm(o.started_at)+'</span></div>';
+      cards+='<div style="font-size:14px;line-height:1.4">'+esc(o.reason)+' (<span class="lnk">'+esc(o.req_num)+'</span>)</div>';
+      cards+='<div style="font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline">'+esc(o.org)+'</div>';
+    }else{
+      if(kr.length){
+        cards+='<div style="font-size:14px;margin-bottom:4px"><b>'+kr.length+' сообщения, что нет</b> <span style="color:var(--sub)">('+agoTxt(kr[0].created_at)+')</span></div>';
+        cards+='<div style="font-size:13px;color:#455a64;line-height:1.4;margin-bottom:6px">Отключение не подтвердилось, требуется обращение в обслуживающую организацию</div>';
+      }
+      if(neighList.length){
+        let oldest=neighList.reduce((a,b)=>Number(a.started_at)<Number(b.started_at)?a:b);
+        let links=neighList.map(n=>'<button class="lnk" onclick="openHouse(\''+n.house_id+'\')">'+esc(n.addr)+'</button>').join(", ");
+        cards+='<div style="font-size:13px;margin-top:4px;line-height:1.5">нет по соседству &nbsp;<span style="color:var(--sub)">'+durAndNorm(oldest.started_at)+'</span><br>'+links+'</div>';
+      }
+    }
+    cards+='</div>';
+  });
+
+  if(!cards)top+='<div class="st-ok"><div class="ok-ring">✓</div><div>На данный момент информации по отключениям в этом доме нет</div></div>';
+  else top+=cards;
+
+  top+='<div class="rep-box" style="padding:0;background:none;border:none" data-acc-ok="1"><button class="btn btn-g" style="padding:13px;font-size:15px;border:1px solid var(--brd)" onclick="let p=this.nextElementSibling;p.style.maxHeight=p.style.maxHeight===\'700px\'?\'0px\':\'700px\';p.style.padding=p.style.maxHeight===\'700px\'?\'14px\':\'0 14px\'">Сообщите, если у вас что-то отключили об отключении</button><div style="max-height:0px;overflow:hidden;transition:all .35s ease;background:#f7f8fa;border:1px solid var(--brd);border-top:none;border-radius:0 0 10px 10px;padding:0 14px"><div style="text-align:center;font-size:15px;font-weight:600;margin-bottom:10px;color:#37474f">Сообщите, если у вас что-то отключили об отключении</div>';
+  activeKinds().forEach(k=>{
+    top+='<div class="sw-row"><span>'+CATS[k].n+'</span><div class="sw-ctrl" onclick="flipSw(\''+k+'\')"><span style="color:#689f38">есть</span><div class="pill-sw" id="sw_'+k+'"></div><span style="color:#e64a19">нет</span></div></div>';
+  });
+  top+='<div style="font-size:11px;color:var(--sub);margin:10px 0 6px">дополнительная информация для модератора и аварийно-диспетчерской службы, нигде не публикуется</div><input id="repPod" placeholder="Подъезд"><input id="repEt" placeholder="Этаж"><input id="repKv" placeholder="Квартира"><button class="btn btn-g" onclick="sendUserReport(\''+hObj.id+'\')">Отправить</button></div></div>';
+  $("mainView").innerHTML=top;
+};
