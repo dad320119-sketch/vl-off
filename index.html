@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VL.RU Отключения Владивостока</title>
+<style>
+:root{--bg:#f4f5f7;--card:#ffffff;--txt:#1f2329;--sub:#6c757d;--link:#1565c0;--brd:#e0e4e8;--cw:#03a9f4;--ce:#7e57c2;--ch:#fbc02d;--cg:#ff7043;--ok:#4caf50;--bad:#e53935}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);display:flex;justify-content:center;min-height:100dvh}
+.wrap{width:100%;max-width:480px;background:var(--card);min-height:100dvh;display:flex;flex-direction:column;box-shadow:0 0 20px rgba(0,0,0,.05)}
+.hdr{padding:11px 14px;border-bottom:1px solid var(--brd);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:20}
+.vl-logo{display:flex;align-items:center;gap:8px;cursor:pointer}
+.vl-badge{font-weight:900;font-size:20px;letter-spacing:-1px;color:#1a237e}
+.vl-badge span{color:#e53935}
+.vl-sub{font-size:12px;color:#e65100;font-weight:700;line-height:1.1}
+.hicons{display:flex;align-items:center;gap:12px;font-size:19px}
+.ic-btn{background:none;border:none;font-size:19px;cursor:pointer;position:relative;color:var(--txt)}
+.main{flex:1;padding:14px}
+.lnk{color:var(--link);text-decoration:underline;cursor:pointer;font-size:14px;background:none;border:none;text-align:left}
+.row-sb{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:74px;padding:8px 0 4px;border-bottom:1px solid var(--brd)}
+.bcol{flex:1;display:flex;flex-direction:column-reverse;gap:1px;height:100%}
+.seg{width:100%;border-radius:1px}
+.ico-c{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex-shrink:0}
+.cat-row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid #f0f2f5;cursor:pointer}
+.cat-l{display:flex;align-items:center;gap:11px}
+.tabs-line{display:flex;align-items:center;gap:8px;padding:12px 0;font-size:14px;color:var(--sub);flex-wrap:wrap}
+.tab-a{font-weight:700;color:var(--txt);text-decoration:none}
+.box{background:#fff;border:1px solid var(--brd);border-radius:10px;padding:12px;margin-bottom:10px}
+.rep-box{background:#f7f8fa;border:1px solid var(--brd);border-radius:10px;padding:14px;margin:12px 0}
+.sw-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eceff1;font-size:14px}
+.sw-ctrl{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer}
+.pill-sw{width:40px;height:20px;border-radius:12px;background:#8bc34a;position:relative;transition:.2s}
+.pill-sw.off{background:#ff7043}
+.pill-sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.pill-sw.off::after{left:22px}
+input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cfd8dc;border-radius:8px;font-size:14px;margin-bottom:8px;background:#fff;color:var(--txt);outline:none}
+.btn{width:100%;padding:11px;border-radius:8px;border:none;background:#1565c0;color:#fff;font-size:14px;font-weight:700;cursor:pointer}
+.btn-g{background:#eceff1;color:#37474f}
+.btn-d{background:#e53935;color:#fff}
+.sub-pill{display:inline-block;background:#f1f3f4;color:var(--sub);padding:4px 10px;border-radius:14px;font-size:12px;margin:6px 0}
+.st-red{color:#e53935;font-size:13px;font-weight:600;margin:4px 0}
+.st-ok{display:flex;align-items:center;gap:12px;padding:14px 4px;font-size:15px}
+.ok-ring{width:38px;height:38px;border-radius:50%;border:2px solid #66bb6a;color:#66bb6a;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:90;align-items:center;justify-content:center;padding:14px}
+.mbox{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:88dvh;overflow-y:auto}
+</style>
+</head>
+<body>
+<div id="toast" style="position:fixed;top:-65px;left:50%;transform:translateX(-50%);background:#263238;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:999;transition:top .25s"></div>
+<div class="wrap">
+  <div class="hdr">
+    <div class="vl-logo" onclick="openHome()">
+      <div class="vl-badge">VL<span>•</span>RU</div>
+      <div class="vl-sub">Отключения<br>Владивостока</div>
+    </div>
+    <div class="hicons">
+      <button class="ic-btn" onclick="openSearch()" title="Поиск адреса">🔍</button>
+      <button class="ic-btn" id="devHdrBtn" onclick="openDevOrLogin()" title="Диспетчерская">🚪</button>
+    </div>
+  </div>
+  <div class="main" id="mainView">Загрузка сводки по Владивостоку...</div>
+</div>
+<div class="modal" id="mainMod" onclick="if(event.target===this)closeMod()"><div class="mbox" id="modBody"></div></div>
+<script src="app.js"></script>
+</body>
+</html>
