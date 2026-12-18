@@ -16,7 +16,6 @@ jobs:
         run: |
           mkdir web
           cp index.html web/index.html
-          cp app.js web/app.js
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "VL Отключения" "com.vl.off" --web-dir web
