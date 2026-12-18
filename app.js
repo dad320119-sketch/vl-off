@@ -1044,3 +1044,14 @@ createOfficialOutage=async function(){
   devMultiAddrs=new Array();
   toast((mode==="planned"?"📅 Плановая заявка ":"🚨 Заявка ")+reqNum+" создана!");await syncAll();renderDev();
 };
+// === ФИКС «ИДЁТ СЕЙЧАС» В ИСТОРИИ ДЛЯ ВСЕХ ЗАКРЫТЫХ ЗАЯВОК ===
+const _origRenderHistFix=_origRenderHouse3;
+_origRenderHouse3=function(id){
+  if(houseSubTab==="hist"){
+    outages.forEach(o=>{
+      if(o.status==="closed"&&!Number(o.end_at||0))o.end_at=Number(o.started_at||vlNow())+3600000;
+    });
+  }
+  _origRenderHistFix(id);
+};
+
