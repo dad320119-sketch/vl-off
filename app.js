@@ -635,3 +635,14 @@ async function confirmApproveRep(repId){
     else{await syncAll();toast("✅ База онлайн • Домов в списке: "+houses.length);}
   };
 })();
+// === ТОЧНЫЙ КОД ОШИБКИ ПРИ НАЖАТИИ НА 🔄 ===
+(function(){
+  let b=$("syncHdrBtn");
+  if(b)b.onclick=async()=>{
+    try{
+      let r=await fetch(REAL_SB_URL+"/rest/v1/vl_houses?select=id&limit=1",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY}});
+      let t=await r.text();
+      toast("Код: "+r.status+" | "+t.slice(0,45));
+    }catch(e){toast("Ошибка сети: "+e.message);}
+  };
+})();
