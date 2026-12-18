@@ -441,6 +441,155 @@ function openAppMod(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let orgO
 async function confApp(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let hObj=houses.find(x=>x.id===r.house_id)||{id:r.house_id,addr:r.addr,district:"Ленинский район"},enAt=$("apU").checked?0:(Date.parse($("apD").value+"T"+$("apT").value+":00+10:00")||0),now=vlNow();await sb("vl_outages","POST",{id:"O_"+now,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:r.kind,reason:$("apRsn").value.trim()||REASONS[r.kind][0],org:$("apOrg").value,req_num:"№"+(171000+Math.floor(Math.random()*9000)),status:"active",started_at:now,end_at:enAt,is_mass:false});await sb("vl_reports?id=eq."+encodeURIComponent(rid),"PATCH",{status:"approved"});closeMod();toast("✅ Открыто!");await syncAll();renderDev();}
 async function closeOutage(id){let now=vlNow(),o=outages.find(x=>x.id===id),p={status:"closed"};if(!o||!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(id),"PATCH",p);toast("🔒 Закрыто!");await syncAll();if(curView==="dev")renderDev();}
 window.addEventListener("load",()=>{syncAll();setInterval(syncAll,4000);});
+  // === ЧАСТЬ А: ЗАЩИТА КЛАВИАТУРЫ, ГРАФИК «24 ЧАСА / 60 МИНУТ» И БОТЫ-СОСЕДИ (1.5–3 ЧАСА) ===
+let chartMode="24h",onlyThisHouseCmt=false,replyToCmt="";
+
+const _origRepaintSafe=repaint;
+repaint=function(){
+  let ae=document.activeElement;
+  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
+  if(curView==="dev")return;
+  if(curView==="house"){
+    let hInp=$("cmtTxt")||$("repPod")||$("repEt")||$("repKv");
+    if(hInp&&(($("cmtTxt")?.value||"").trim()||($("repPod")?.value||"").trim()))return;
+  }
+  _origRepaintSafe();
+};
+
+const _origAutoCmt=runAutomation;
+runAutomation=async function(){
+  await _origAutoCmt();
+  let now=vlNow(),act=outages.filter(o=>o.status==="active");
+  if(!act.length)return;
+  // Умные комментарии ботов-соседей: редко (раз в 1.5–3 часа) и ТОЛЬКО когда есть активная авария
+  if(now-Number(cfg.lastCmtAt||0)>(90+Math.floor(Math.random()*90))*60000){
+    cfg.lastCmtAt=now;await saveCfg();
+    let o=act[Math.floor(Math.random()*act.length)];
+    let stPrefix=String(o.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+    let stHouses=houses.filter(x=>stPrefix&&String(x.addr||"").toLowerCase().startsWith(stPrefix+" "));
+    let pickH=stHouses.length?stHouses[Math.floor(Math.random()*stHouses.length)]:{id:o.house_id,addr:o.addr};
+    let names=["Алина","София","Дмитрий","Екатерина","Максим","Ольга","Артём","Наталья","Сергей","Виктория","Игорь","Анна"];
+    let botName=names[Math.floor(Math.random()*names.length)];
+    let bank={
+      cold:["Звонил в аварийку Примводоканала, сказали бригада уже копает на вводе в квартал.","Хорошо что с вечера пятилитровку воды набрал, уже не первый раз такое.","Опять без предупреждения холодную отключили! Ни умыться, ни чайник поставить.","В соседнем подъезде говорят к вечеру должны дать давление, ждём."],
+      hot:["Бойлер спасает, но с такой погодой во Владивостоке без горячей воды вообще тяжко.","В диспетчерской ответили что идут сварочные работы на теплотрассе, терпим.","Только недавно же отключали горячую воду, опять трубу прорвало!","У кого-нибудь уже пошла тёплая из крана или пока ледяная?"],
+      elec:["Половина улицы без света сидит, даже светофор на перекрёстке потух.","В ВПЭС сказали на подстанции кабель выбило, переключают на резервную линию.","Хорошо телефон успел зарядить до отключения, сидим со свечами.","У нас в доме свет моргнул и пропал, у соседей по улице тоже темно?"],
+      heat:["Батареи уже ледяные стали, пришлось обогреватель доставать в обе комнаты.","На улице ветер с моря, а они теплотрассу перекрыли! Когда запустят?","В Примтеплоэнерго по телефону сказали воздух спускают после ремонта.","Дома дубак конкретный, надеюсь до ночи отопление вернут."]
+    };
+    let pool=bank[o.kind]||bank.cold;
+    let msg=pool[Math.floor(Math.random()*pool.length)];
+    let prev=reports.filter(r=>String(r.details||"").startsWith("CMT|")&&stPrefix&&String(r.addr||"").toLowerCase().startsWith(stPrefix+" "));
+    let repTo="";
+    if(prev.length&&Math.random()<0.4){
+      let p0=prev[0].details.split("|");
+      repTo=p0[1]||"";
+      let replies=["Полностью согласен, у нас в соседнем доме точно такая же ситуация!","Спасибо что написали, хоть понятно чего ждать от аварийной.","В УК как обычно трубку не берут, только тут и узнаёшь новости."];
+      msg=replies[Math.floor(Math.random()*replies.length)];
+    }
+    let det="CMT|"+botName+"|"+repTo+"|0|0|"+msg;
+    await sb("vl_reports","POST",{id:"C_"+now,house_id:pickH.id,addr:pickH.addr,kind:o.kind,details:det,status:"cmt",is_bot:true,created_at:now});
+  }
+};
+
+renderHome=function(){
+  let myH=houses.find(x=>x.id===myHouseId)||houses[0]||{id:"H1",addr:"Толстого ул. 45",district:"Ленинский район"};
+  let now=vlNow(),todayStr=vlDayKey(now),curH=vlHour(now);
+  let actOut=outages.filter(o=>o.status==="active");
+  let todayOut=outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr);
+  let planOut=outages.filter(o=>o.status==="planned");
+  let list=(homeTab==="now")?actOut:todayOut;
+  let realReps=reports.filter(r=>!String(r.details||"").startsWith("CMT|"));
+
+  let h='<div class="row-sb" style="margin-bottom:14px"><button class="lnk" style="font-weight:600" onclick="openHouse(\''+myH.id+'\')">'+esc(myH.addr)+'</button><button class="lnk" style="font-size:13px" onclick="openSearch()">[ другой адрес ]</button></div>';
+  h+='<h2 style="font-size:21px;font-weight:700;margin-bottom:6px">Аварийность по жалобам</h2>';
+  h+='<div style="margin-bottom:6px"><button class="lnk" style="font-size:13px" onclick="chartMode=chartMode===\'24h\'?\'60m\':\'24h\';renderHome()">'+(chartMode==="24h"?"24 часа":"60 минут")+'</button> <span style="font-size:12px;color:var(--sub)">(Владивосток: '+vlFmt(now)+')</span></div>';
+
+  h+='<div class="bars" ontouchstart="window._tx=event.touches[0].clientX" ontouchend="if(Math.abs(event.changedTouches[0].clientX-window._tx)>35){chartMode=chartMode===\'24h\'?\'60m\':\'24h\';renderHome();}">';
+  if(chartMode==="24h"){
+    for(let i=23;i>=0;i--){
+      let hr=(curH-i+24)%24,tFrom=now-(i+1)*3600000,tTo=now-i*3600000,segs="";
+      activeKinds().forEach(k=>{
+        let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;
+        if(cnt>0)segs+='<div class="seg" style="height:'+Math.min(18,cnt*6)+'px;background:'+CATS[k].bg+'"></div>';
+      });
+      h+='<div class="bcol" title="'+hr+':00">'+segs+'</div>';
+    }
+  }else{
+    for(let i=29;i>=0;i--){
+      let tFrom=now-(i+1)*120000,tTo=now-i*120000,segs="";
+      activeKinds().forEach(k=>{
+        let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;
+        if(cnt>0)segs+='<div class="seg" style="height:'+Math.min(24,cnt*12)+'px;background:'+CATS[k].bg+'"></div>';
+      });
+      h+='<div class="bcol">'+segs+'</div>';
+    }
+  }
+  h+='</div><div style="display:flex;justify-content:center;gap:8px;padding:8px 0 4px">';
+  h+='<span style="width:8px;height:8px;border-radius:50%;cursor:pointer;background:'+(chartMode==="24h"?"#1565c0":"#cfd8dc")+'" onclick="chartMode=\'24h\';renderHome()"></span>';
+  h+='<span style="width:8px;height:8px;border-radius:50%;cursor:pointer;background:'+(chartMode==="60m"?"#1565c0":"#cfd8dc")+'" onclick="chartMode=\'60m\';renderHome()"></span></div>';
+
+  h+='<h2 style="font-size:21px;font-weight:700;margin:14px 0 8px">'+(homeTab==="now"?"Сейчас в городе":"Всего за сегодня")+'</h2>';
+  activeKinds().forEach(k=>{
+    let cnt=list.filter(o=>o.kind===k).length;
+    let lbl=cnt>0?('<span class="lnk" style="text-decoration:underline">нет '+CATS[k].gen+'</span>'):('<span style="font-size:14px">'+CATS[k].n.toLowerCase()+'</span>');
+    h+='<div class="cat-row" onclick="openCatList(\''+k+'\')"><div class="cat-l"><span class="ico-c" style="background:'+CATS[k].bg+'">'+CATS[k].ico+'</span>'+lbl+'</div><span style="font-size:14px;color:'+(cnt?'var(--txt)':'var(--sub)')+'">'+houseCountWord(cnt)+'</span></div>';
+  });
+  h+='<div class="tabs-line"><span>Сегодня:</span><button class="lnk '+(homeTab==="now"?"tab-a":"")+'" onclick="homeTab=\'now\';renderHome()">сейчас в городе</button><span>|</span><button class="lnk '+(homeTab==="today"?"tab-a":"")+'" onclick="homeTab=\'today\';renderHome()">общая сводка ('+todayOut.length+')</button>';
+  if(planOut.length)h+='<span>|</span><button class="lnk" onclick="openPlannedList()">плановые — '+planOut.length+'</button>';
+  h+='</div>';
+  if(isDev)h+='<button class="btn" style="margin-top:8px" onclick="curView=\'dev\';renderDev()">🛠️ Открыть панель разработчика (Заявки и жалобы)</button>';
+  $("mainView").innerHTML=h;
+};
+// === ЧАСТЬ Б: КОММЕНТАРИИ СОСЕДЕЙ ПО УЛИЦЕ В СТИЛЕ VL.RU ===
+function parseCmt(r){
+  let p=String(r.details||"").split("|");
+  return {name:p[1]||"Житель",repTo:p[2]||"",up:Number(p[3]||0),dn:Number(p[4]||0),txt:p.slice(5).join("|")};
+}
+async function postHouseCmt(hid){
+  let hObj=houses.find(x=>x.id===hid);if(!hObj)return;
+  let nm=($("cmtName")?.value||"").trim()||"Гость",tx=($("cmtTxt")?.value||"").trim();
+  if(!tx)return toast("Напишите текст комментария!");
+  localStorage.setItem("vl_cmt_name",nm);
+  let now=vlNow(),det="CMT|"+nm.replace(/\|/g,"")+"|"+replyToCmt.replace(/\|/g,"")+"|0|0|"+tx;
+  replyToCmt="";
+  await sb("vl_reports","POST",{id:"C_"+now,house_id:hObj.id,addr:hObj.addr,kind:"cold",details:det,status:"cmt",is_bot:false,created_at:now});
+  toast("💬 Комментарий опубликован");await syncAll();renderHouse(hid);
+}
+async function voteCmt(id,dir,hid){
+  let r=reports.find(x=>x.id===id);if(!r)return;
+  let c=parseCmt(r),up=c.up+(dir>0?1:0),dn=c.dn+(dir<0?1:0);
+  let det="CMT|"+c.name+"|"+c.repTo+"|"+up+"|"+dn+"|"+c.txt;
+  await sb("vl_reports?id=eq."+encodeURIComponent(id),"PATCH",{details:det});
+  await syncAll();renderHouse(hid);
+}
+
+const _origRenderHouseCmt=renderHouse;
+renderHouse=function(id){
+  _origRenderHouseCmt(id);
+  if(houseSubTab!=="off")return;
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  let stPrefix=String(hObj.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+  let allCmts=reports.filter(r=>String(r.details||"").startsWith("CMT|")&&(onlyThisHouseCmt?(r.house_id===hObj.id):(stPrefix&&String(r.addr||"").toLowerCase().startsWith(stPrefix+" "))));
+  let savedNm=localStorage.getItem("vl_cmt_name")||"";
+
+  let ch='<div style="margin-top:18px;border-top:1px solid var(--brd);padding-top:14px">';
+  ch+='<button class="btn btn-g" style="background:#fff;border:1px solid var(--link);color:var(--link);font-weight:500;margin-bottom:12px" onclick="onlyThisHouseCmt=!onlyThisHouseCmt;renderHouse(\''+hObj.id+'\')">'+(onlyThisHouseCmt?'Показать всю улицу':'Показать только '+esc(hObj.addr))+'</button>';
+  ch+='<div class="box" style="background:#f9fafb"><div style="font-size:12px;color:var(--sub);margin-bottom:4px">Ваше имя</div><input id="cmtName" value="'+esc(savedNm)+'" placeholder="Введите имя">';
+  if(replyToCmt)ch+='<div style="font-size:12px;color:var(--link);margin-bottom:4px">↪ Ответ пользователю <b>'+esc(replyToCmt)+'</b> <span style="cursor:pointer;color:var(--bad)" onclick="replyToCmt=\'\';renderHouse(\''+hObj.id+'\')">[×]</span></div>';
+  ch+='<div style="font-size:12px;color:var(--sub);margin-bottom:4px">Комментарий</div><input id="cmtTxt" placeholder="Написать комментарий">';
+  ch+='<div style="text-align:right"><button class="btn" style="width:auto;padding:9px 20px;background:#ff7043" onclick="postHouseCmt(\''+hObj.id+'\')">Отправить</button></div></div>';
+
+  if(!allCmts.length)ch+='<div style="color:var(--sub);font-size:13px;padding:8px 0">Комментариев по этой улице пока нет</div>';
+  allCmts.slice(0,30).forEach(r=>{
+    let c=parseCmt(r),dt=vlFmt(r.created_at,true);
+    ch+='<div style="padding:12px 0;border-bottom:1px solid var(--brd)"><div style="font-size:14px"><span class="lnk" style="font-weight:600">'+esc(c.name)+'</span> — <button class="lnk" onclick="openHouse(\''+r.house_id+'\')">'+esc(r.addr)+'</button></div>';
+    ch+='<div style="font-size:12px;color:var(--sub);margin:2px 0 6px">'+dt+(c.repTo?' • Ответ на комментарий <b>'+esc(c.repTo)+'</b>':'')+'</div>';
+    ch+='<div style="font-size:14px;line-height:1.45;margin-bottom:8px">'+esc(c.txt)+'</div>';
+    ch+='<div class="row-sb" style="font-size:13px"><div style="display:flex;align-items:center;gap:6px"><button class="btn btn-g" style="width:auto;padding:4px 8px" onclick="voteCmt(\''+r.id+'\',1,\''+hObj.id+'\')">👍</button><span style="background:#e8f5e9;color:#2e7d32;padding:2px 8px;border-radius:4px;font-weight:700">'+(c.up-c.dn)+'</span><button class="btn btn-g" style="width:auto;padding:4px 8px" onclick="voteCmt(\''+r.id+'\',-1,\''+hObj.id+'\')">👎</button></div>';
+    ch+='<button class="lnk" style="color:var(--sub);text-decoration:none" onclick="replyToCmt=\''+esc(c.name)+'\';renderHouse(\''+hObj.id+'\')">↪ ответить</button></div></div>';
+  });
+  $("mainView").insertAdjacentHTML("beforeend",ch+"</div>");
+};
 </script>
 </body>
 </html>
