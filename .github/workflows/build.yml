@@ -1,0 +1,49 @@
+name: Build VL-Off APK
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Capacitor & Android
+        run: |
+          mkdir web
+          cp index.html web/index.html
+          cp app.js web/app.js
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "VL Отключения" "com.vl.off" --web-dir web
+          npx cap add android
+          npx cap sync android
+      - name: Set Version & Fixed Sign
+        run: |
+          VER_CODE=$((10 + ${{ github.run_number }}))
+          VER_NAME="1.${{ github.run_number }}"
+          sed -i -E "s/versionCode[[:space:]]+[0-9]+/versionCode $VER_CODE/g" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"$VER_NAME\"/g" android/app/build.gradle
+      - uses: actions/cache@v4
+        with:
+          path: android/vloff.keystore
+          key: vloff-permanent-keystore-v1
+      - name: Generate Keystore if missing
+        run: |
+          if [ ! -f android/vloff.keystore ]; then
+            keytool -genkeypair -v -keystore android/vloff.keystore -alias vloff -keyalg RSA -keysize 2048 -validity 10000 -storepass vloff123 -keypass vloff123 -dname "CN=VLOff,O=VL,C=RU"
+          fi
+      - name: Build & Rename APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$PWD/vloff.keystore -Pandroid.injected.signing.store.password=vloff123 -Pandroid.injected.signing.key.alias=vloff -Pandroid.injected.signing.key.password=vloff123
+          cp app/build/outputs/apk/release/app-release.apk ../VL-Off-v1.${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VL-Off-v1.${{ github.run_number }}
+          path: VL-Off-v1.${{ github.run_number }}.apk
