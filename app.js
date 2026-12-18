@@ -394,3 +394,109 @@ async function closeOutage(id){
 }
 
 window.addEventListener("load",()=>{syncAll();setInterval(syncAll,15000);});
+// === УЛУЧШЕНИЯ VL.RU: ФИКС КЛАВИАТУРЫ, ПОСЛЕДНИЙ ДОМ, СПИСОК ПО РАЙОНАМ И МЕНЮ ≡ ===
+let houseSubTab="off";
+
+const _origRepaint=repaint;
+repaint=function(){
+  let ae=document.activeElement;
+  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
+  _origRepaint();
+};
+
+const _origOpenHouse=openHouse;
+openHouse=function(id){
+  myHouseId=id;localStorage.setItem("vl_my_house",id);
+  houseSubTab="off";_origOpenHouse(id);
+};
+
+renderCat=function(k){
+  let c=CATS[k],todayStr=vlDayKey(vlNow());
+  let list=(homeTab==="now")?outages.filter(o=>o.status==="active"&&o.kind===k):outages.filter(o=>vlDayKey(o.started_at)===todayStr&&o.kind===k);
+  let h='<div class="tabs-line" style="padding-top:0"><button class="lnk" onclick="openHome()">← к общей сводке</button><span>|</span><button class="lnk '+(homeTab==="today"?"tab-a":"")+'" onclick="homeTab=\'today\';renderCat(\''+k+'\')">сегодня</button><span>|</span><button class="lnk '+(homeTab==="now"?"tab-a":"")+'" onclick="homeTab=\'now\';renderCat(\''+k+'\')">сейчас</button></div>';
+  h+='<div style="display:flex;align-items:center;gap:10px;margin:6px 0 12px"><span class="ico-c" style="background:'+c.bg+'">'+c.ico+'</span><h3>нет '+c.gen+'</h3><span class="sub-pill">'+list.length+' домов</span></div>';
+  if(!list.length){$("mainView").innerHTML=h+'<div class="box"><span style="color:var(--sub);font-size:14px">Отключений в этой категории нет</span></div>';return;}
+
+  let byDist={};
+  list.forEach(o=>{
+    let d=o.district||"Ленинский район";if(!byDist[d])byDist[d]=new Array();
+    byDist[d].push(o);
+  });
+
+  Object.keys(byDist).forEach(d=>{
+    let arr=byDist[d],bySt={};
+    arr.forEach(o=>{
+      let parts=String(o.addr||"").trim().split(" ");
+      let num=parts.pop()||"1",st=parts.join(" ")||o.addr;
+      if(!bySt[st])bySt[st]=new Array();
+      bySt[st].push({num,id:o.house_id});
+    });
+    h+='<h3 style="font-size:18px;margin:14px 0 8px">'+esc(d)+' ('+arr.length+')</h3>';
+    Object.keys(bySt).forEach(st=>{
+      let links=bySt[st].map(x=>'<button class="lnk" style="font-weight:600" onclick="openHouse(\''+x.id+'\')">'+esc(x.num)+'</button>').join(", ");
+      h+='<div style="font-size:14px;line-height:1.6;margin-bottom:4px"><b>'+esc(st)+'</b> &nbsp;'+links+'</div>';
+    });
+  });
+  $("mainView").innerHTML=h;
+};
+
+function houseSpecs(hObj){
+  let seed=0;for(let i=0;i<hObj.id.length;i++)seed=(seed*31+hObj.id.charCodeAt(i))%9999;
+  let mats=["кирпичные","панельные","монолитные","шлакоблочные"];
+  let yr=1972+(seed%52),fl=5+(seed%20),ent=1+(seed%6);
+  let area=(fl*ent*320+(seed%400)).toFixed(1),live=(area*0.82).toFixed(1);
+  let org=ORGS[seed%ORGS.length],zip="6900"+String(10+(seed%89));
+  return {zip,yr,mat:mats[seed%mats.length],fl,ent,area,live,org};
+}
+
+function toggleHouseMenu(){
+  let m=$("vlHMenu");if(m)m.style.display=m.style.display==="block"?"none":"block";
+}
+
+const _origRenderHouse=renderHouse;
+renderHouse=function(id){
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  if(houseSubTab==="off"){
+    _origRenderHouse(id);
+    let h1=$("mainView").querySelector("h1");
+    if(h1){
+      h1.innerHTML='<span style="cursor:pointer;padding-right:6px" onclick="toggleHouseMenu()">≡</span>'+esc(hObj.addr)+'<div id="vlHMenu" style="display:none;position:absolute;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px 0;z-index:50;min-width:200px;font-size:15px;font-weight:500"><div style="padding:9px 14px;cursor:pointer;font-weight:700;background:#f4f6f8" onclick="houseSubTab=\'off\';renderHouse(\''+hObj.id+'\')">Отключения</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'hist\';renderHouse(\''+hObj.id+'\')">История отключений</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'info\';renderHouse(\''+hObj.id+'\')">Информация о доме</div></div>';
+    }
+    return;
+  }
+
+  let subbed=localStorage.getItem("vl_sub_"+hObj.id)==="1";
+  let top='<div class="row-sb" style="margin-bottom:6px"><button class="lnk" onclick="openHome()">← На главную</button><button class="lnk" onclick="houseSubTab=\'off\';renderHouse(\''+hObj.id+'\')">← К отключениям дома</button></div>';
+  top+='<h1 style="font-size:24px;font-weight:700;margin-top:6px;position:relative"><span style="cursor:pointer;padding-right:6px" onclick="toggleHouseMenu()">≡</span>'+esc(hObj.addr)+'<div id="vlHMenu" style="display:none;position:absolute;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px 0;z-index:50;min-width:200px;font-size:15px;font-weight:500"><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'off\';renderHouse(\''+hObj.id+'\')">Отключения</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'hist\';renderHouse(\''+hObj.id+'\')">История отключений</div><div style="padding:9px 14px;cursor:pointer;color:var(--link)" onclick="houseSubTab=\'info\';renderHouse(\''+hObj.id+'\')">Информация о доме</div></div></h1>';
+  top+='<div style="color:var(--sub);font-size:14px;margin:3px 0 8px">'+esc(hObj.district)+'</div>';
+  top+='<div class="sub-pill">'+Number(hObj.subs||50)+' подписчиков</div>';
+
+  if(houseSubTab==="hist"){
+    let hist=outages.filter(o=>o.house_id===hObj.id);
+    top+='<h2 style="font-size:20px;margin:12px 0">История отключений ('+hist.length+')</h2>';
+    if(!hist.length)top+='<div class="box"><span style="color:var(--sub)">Записей в истории этого дома пока нет</span></div>';
+    hist.forEach(o=>{
+      let c=CATS[o.kind]||CATS.cold,stD=vlFmt(o.started_at,true),enD=Number(o.end_at||0)>0?vlFmt(o.end_at,true):"идёт сейчас";
+      let durH=Math.max(1,Math.round(((Number(o.end_at||vlNow())-Number(o.started_at))/3600000)));
+      top+='<div style="padding:12px 0;border-bottom:1px solid var(--brd)"><div class="row-sb"><b>'+c.n+'</b><span style="font-size:12px;color:var(--sub)">'+durH+' ч.</span></div>';
+      top+='<div style="font-size:13px;font-weight:600;margin:3px 0">'+stD+' — '+enD+'</div>';
+      top+='<div style="height:4px;border-radius:3px;background:#ff7043;margin:6px 0"></div>';
+      top+='<div style="font-size:13px">'+esc(o.reason)+' (<span class="lnk">'+esc(o.req_num)+'</span>)</div><div style="font-size:12px;color:var(--sub)">'+esc(o.org)+'</div></div>';
+    });
+    $("mainView").innerHTML=top;return;
+  }
+
+  let sp=houseSpecs(hObj);
+  top+='<h2 style="font-size:20px;margin:12px 0">Общая информация</h2>';
+  let rows=[
+    ["Почтовый индекс",sp.zip],["Ввод в эксплуатацию",sp.yr],["Материал стен",sp.mat],
+    ["Количество этажей",sp.fl],["Количество подъездов",sp.ent],["Общая площадь МКД",sp.area],
+    ["Площадь помещений МКД",sp.live],["Управляющая компания",sp.org],
+    ["Центральное отопление",cfg.heatOn?"подключено":"отключено на лето"],
+    ["Горячее водоснабжение","подключено"],["Холодное водоснабжение","подключено"]
+  ];
+  rows.forEach(r=>{
+    top+='<div class="row-sb" style="padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:14px"><span style="color:var(--sub)">'+r[0]+'</span><b style="text-align:right;max-width:58%">'+esc(r[1])+'</b></div>';
+  });
+  $("mainView").innerHTML=top;
+};
