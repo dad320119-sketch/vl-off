@@ -625,3 +625,13 @@ async function confirmApproveRep(repId){
   await sb("vl_reports?id=eq."+encodeURIComponent(repId),"PATCH",{status:"approved"});
   closeMod();toast("✅ Официальная заявка открыта!");await syncAll();renderDev();
 }
+// === ДИАГНОСТИКА СВЯЗИ С ОБЛАКОМ ПО НАЖАТИЮ НА 🔄 ===
+(function(){
+  let b=$("syncHdrBtn");
+  if(b)b.onclick=async()=>{
+    toast("🔄 Синхронизация с базой...");
+    let r=await sb("vl_houses?select=id&limit=5");
+    if(!r)toast("❌ Нет связи с Supabase (проверь интернет/VPN)");
+    else{await syncAll();toast("✅ База онлайн • Домов в списке: "+houses.length);}
+  };
+})();
