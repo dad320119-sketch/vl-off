@@ -590,6 +590,93 @@ renderHouse=function(id){
   });
   $("mainView").insertAdjacentHTML("beforeend",ch+"</div>");
 };
+  // === ОРГАНИЗАЦИИ ВЛАДИВОСТОКА, «СООБЩЕНИЕ ПО СОСЕДСТВУ» (18 МИН) И СМЕНА УК ДОМА ===
+ORGS.splice(0,ORGS.length,
+  "тепловые сети","МУПВ «ВПЭС»","КГУП «Примтеплоэнерго»","КГУП «Приморский водоканал»",
+  "АО «ДРСК» Приморские электрические сети","ООО «УК «Эгершельд-ДВ»",
+  "ООО «ВостокРемГрупп» - участок \"Центр 1\"","ООО «Приморские коммунальные технологии»",
+  "ООО «УК «Бриз»","ООО «УК Ленинского района»","ООО «УК Первомайского района»",
+  "ООО «УК Советского района»","ООО «УК Фрунзенского района»","ООО «Дальэнергосеть»",
+  "ООО «ВладТеплоСервис»","ООО «УК «Жилкомсервис»","ООО «Управляющая компания Влад-Дом»"
+);
+
+durAndNorm=function(st){
+  return Math.floor(Math.max(0,vlNow()-Number(st||vlNow()))/3600000)>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
+};
+
+function getHouseOrg(hObj){
+  if(cfg.houseOrgs&&cfg.houseOrgs[hObj.id])return cfg.houseOrgs[hObj.id];
+  return houseSpecs(hObj).org;
+}
+
+async function editHouseOrg(hid){
+  let hObj=houses.find(x=>x.id===hid);if(!hObj)return;
+  let cur=getHouseOrg(hObj);
+  let opts=ORGS.map(o=>"<option value='"+esc(o)+"'"+(o===cur?" selected":"")+">"+esc(o)+"</option>").join("");
+  openMod("<h3>🏢 Управляющая компания</h3><p style='font-size:13px;color:var(--sub);margin:4px 0 8px'><b>"+esc(hObj.addr)+"</b></p><select id='selHOrg' onchange='$(\"inpHOrg\").value=this.value'>"+opts+"</select><input id='inpHOrg' value='"+esc(cur)+"' placeholder='Или впишите свою УК...'><button class='btn' style='margin-bottom:6px' onclick='saveHouseOrg(\""+hid+"\")'>Сохранить УК</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");
+}
+
+async function saveHouseOrg(hid){
+  let v=($("inpHOrg")?.value||"").trim();if(!v)return toast("Введите название УК!");
+  if(!cfg.houseOrgs)cfg.houseOrgs={};
+  cfg.houseOrgs[hid]=v;
+  await saveCfg();closeMod();toast("✅ УК дома обновлена!");renderHouse(hid);
+}
+
+const _origRenderHouse5=renderHouse;
+renderHouse=function(id){
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  _origRenderHouse5(id);
+
+  if(houseSubTab==="info"){
+    let sp=houseSpecs(hObj),curOrg=getHouseOrg(hObj);
+    let rows=$("mainView").querySelectorAll(".row-sb");
+    rows.forEach(r=>{
+      if(r.textContent.includes("Управляющая компания")){
+        r.innerHTML='<span style="color:var(--sub)">Управляющая компания</span><div style="text-align:right;max-width:60%"><span class="lnk" style="font-weight:600" onclick="'+(isDev?'editHouseOrg(\''+hObj.id+'\')':'')+'">'+esc(curOrg)+'</span>'+(isDev?'<br><button class="lnk" style="font-size:12px" onclick="editHouseOrg(\''+hObj.id+'\')">✏️ изменить УК</button>':'')+'</div>';
+      }
+    });
+    return;
+  }
+
+  if(houseSubTab!=="off")return;
+  let now=vlNow(),todayStr=vlDayKey(now);
+  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
+  let hPlan=outages.filter(o=>o.house_id===hObj.id&&o.status==="planned");
+  let hReps=reports.filter(r=>r.house_id===hObj.id&&!String(r.details||"").startsWith("CMT|")&&vlDayKey(r.created_at)===todayStr);
+  let mySt=String(hObj.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+
+  let extraHtml="";
+  activeKinds().forEach(k=>{
+    let hasOwn=hAct.some(x=>x.kind===k)||hPlan.some(x=>x.kind===k)||hReps.some(r=>r.kind===k);
+    let hasNeighAct=mySt&&outages.some(x=>x.status==="active"&&x.kind===k&&x.house_id!==hObj.id&&String(x.addr||"").toLowerCase().startsWith(mySt+" "));
+    if(hasOwn||hasNeighAct)return;
+
+    // Свежие жалобы соседей по этой же улице (исчезают через 18 минут, если отключение не подтвердилось)
+    let neighReps=mySt?reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&r.kind===k&&r.house_id!==hObj.id&&r.status==="new"&&(now-Number(r.created_at||0)<=18*60000)&&String(r.addr||"").toLowerCase().startsWith(mySt+" ")):new Array();
+    if(!neighReps.length)return;
+
+    let uniqAddrs=new Array(),seen=new Set();
+    neighReps.forEach(r=>{if(!seen.has(r.house_id)){seen.add(r.house_id);uniqAddrs.push({id:r.house_id,addr:r.addr});}});
+    let m10=neighReps.length%10,m100=neighReps.length%100;
+    let w=(m10===1&&m100!==11)?"сообщение":(m10>=2&&m10<=4&&(m100<10||m100>=20))?"сообщения":"сообщений";
+    let links=uniqAddrs.map(a=>'<button class="lnk" onclick="openHouse(\''+a.id+'\')">'+esc(a.addr)+'</button>').join(", ");
+
+    extraHtml+='<div style="padding:12px 0;border-bottom:1px solid var(--brd)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span class="ico-c" style="background:'+CATS[k].bg+'">'+CATS[k].ico+'</span><b style="font-size:16px">'+CATS[k].n+'</b></div>';
+    extraHtml+='<div style="font-size:14px;margin-bottom:3px"><b>'+neighReps.length+' '+w+', что нет по соседству</b> <span style="color:var(--sub)">('+agoTxt(neighReps[0].created_at)+')</span></div>';
+    extraHtml+='<div style="font-size:13px">'+links+'</div></div>';
+  });
+
+  if(extraHtml){
+    let okBox=$("mainView").querySelector(".st-ok");
+    if(okBox)okBox.outerHTML=extraHtml;
+    else{
+      let subP=$("mainView").querySelector(".sub-pill");
+      if(subP)subP.insertAdjacentHTML("afterend",extraHtml);
+    }
+  }
+};
+
 </script>
 </body>
 </html>
