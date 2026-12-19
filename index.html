@@ -837,6 +837,45 @@ async function closeWholeReq(req){
   }
   toast("🔒 Вся заявка "+req+" закрыта!");await syncAll();renderDev();
 }
+// === ДОБАВЛЕНИЕ СВОИХ УК И ОРГАНИЗАЦИЙ В ОБЛАКО SUPABASE ===
+function mergeCustomOrgs(){
+  if(Array.isArray(cfg.customOrgs)){
+    cfg.customOrgs.forEach(o=>{if(o&&!ORGS.includes(o))ORGS.unshift(o);});
+  }
+}
+
+const _origSyncOrgs=syncAll;
+syncAll=async function(){
+  await _origSyncOrgs();
+  mergeCustomOrgs();
+};
+
+async function addCustomOrg(){
+  let v=($("newOrgInp")?.value||"").trim();
+  if(!v)return toast("Введите название УК или организации!");
+  mergeCustomOrgs();
+  if(ORGS.includes(v))return toast("Такая организация уже есть в списке!");
+  if(!Array.isArray(cfg.customOrgs))cfg.customOrgs=new Array();
+  cfg.customOrgs.unshift(v);
+  ORGS.unshift(v);
+  await saveCfg();
+  toast("✅ Организация «"+v+"» сохранена в облако!");
+  renderDev();
+}
+
+const _origRenderDevOrg=renderDev;
+renderDev=function(){
+  mergeCustomOrgs();
+  _origRenderDevOrg();
+  let boxes=$("mainView").querySelectorAll(".box");
+  let addHouseBox=boxes[2];
+  if(addHouseBox&&!$("newOrgInp")){
+    let orgBox=document.createElement("div");
+    orgBox.className="box";
+    orgBox.innerHTML='<h4 style="margin-bottom:8px">🏢 Добавить новую УК или организацию</h4><input id="newOrgInp" placeholder="Например: ООО «УК «Золотой Рог»"><button class="btn btn-g" onclick="addCustomOrg()">Добавить организацию</button>';
+    addHouseBox.parentNode.insertBefore(orgBox,addHouseBox.nextSibling);
+  }
+};
 
 </script>
 </body>
