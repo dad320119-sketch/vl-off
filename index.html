@@ -676,6 +676,50 @@ renderHouse=function(id){
     }
   }
 };
+// === АО ВПЭС (ЭЛЕКТРИЧЕСКИЕ СЕТИ) + ТОЧНЫЙ СТАТУС «НЕТ ДО ... (АКТУАЛЬНО ЕЩЁ N ЧАСОВ)» ===
+ORGS.splice(0,ORGS.length,
+  "АО ВПЭС (электрические сети)","АО ВПЭС (тепловые сети)","КГУП «Приморский водоканал»",
+  "КГУП «Примтеплоэнерго»","АО «ДРСК» (Приморские электрические сети)","тепловые сети",
+  "ООО «УК «Эгершельд-ДВ»","ООО «ВостокРемГрупп» - участок \"Центр 1\"","ООО «Приморские коммунальные технологии»",
+  "ООО «УК «Бриз»","ООО «УК Ленинского района»","ООО «УК Первомайского района»",
+  "ООО «УК Советского района»","ООО «УК Фрунзенского района»","ООО «Дальэнергосеть»",
+  "ООО «ВладТеплоСервис»","ООО «УК «Жилкомсервис»"
+);
+
+function hoursLeftWord(h){
+  let m10=h%10,m100=h%100;
+  let w=(m10===1&&m100!==11)?"час":(m10>=2&&m10<=4&&(m100<10||m100>=20))?"часа":"часов";
+  return h+" "+w;
+}
+
+const _origFmtEndVl=fmtEndVl;
+fmtEndVl=function(endTs){
+  let e=Number(endTs||0);
+  if(!e)return "время окончания неизвестно";
+  let remH=Math.max(1,Math.ceil((e-vlNow())/3600000));
+  return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально ещё "+hoursLeftWord(remH)+")</span>";
+};
+
+const _origDurAndNorm=durAndNorm;
+durAndNorm=function(st){
+  return "";
+};
+
+const _origRenderHouse6=renderHouse;
+renderHouse=function(id){
+  _origRenderHouse6(id);
+  if(houseSubTab!=="off")return;
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
+  $("mainView").querySelectorAll(".st-red").forEach((el,idx)=>{
+    let o=hAct[idx];
+    if(o&&!Number(o.end_at||0)){
+      let h=Math.floor(Math.max(0,vlNow()-Number(o.started_at||vlNow()))/3600000);
+      let norm=h>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
+      el.innerHTML='время окончания неизвестно &nbsp;<span style="color:var(--sub);font-weight:400">'+norm+'</span>';
+    }
+  });
+};
 
 </script>
 </body>
