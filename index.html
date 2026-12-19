@@ -1076,6 +1076,37 @@ renderDev=function(){
   let hOpts='<option value="">— Выберите дом из списка ('+sorted.length+') —</option>'+sorted.map(x=>'<option value="'+esc(x.addr)+'">'+esc(x.addr)+' ('+esc(x.district)+')</option>').join("");
   box.innerHTML='<h4 style="margin-bottom:8px">🗑️ Управление домами (сменить район / удалить)</h4><select id="delHouseSel" onchange="if(this.value)$(\'delHouseInp\').value=this.value">'+hOpts+'</select><input id="delHouseInp" placeholder="Или впишите адрес вручную..."><select id="fixHouseDistSel"><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><div style="display:flex;gap:6px"><button class="btn btn-g" style="padding:8px;font-size:13px" onclick="runManageHouse(\'fix\')">✏️ Сменить район</button><button class="btn btn-d" style="padding:8px;font-size:13px" onclick="runManageHouse(\'del\')">🗑️ Удалить дом</button></div>';
 };
+// === ФИКС ДАТЫ НАЧАЛА В ПРОШЛОМ (НАПРИМЕР 9 НОЯБРЯ) ДЛЯ АКТИВНЫХ ЗАЯВОК ===
+function parseSmartDateVl(dStr,tStr){
+  let s=String(dStr||"").trim(),t=String(tStr||"12:00").trim();
+  if(!s)return vlNow();
+  if(s.includes(".")){
+    let p=s.split(".");
+    if(p.length===3)s=p[2]+"-"+p[1].padStart(2,"0")+"-"+p[0].padStart(2,"0");
+  }
+  let ts=Date.parse(s+"T"+t+":00+10:00");
+  return isNaN(ts)?vlNow():ts;
+}
+
+createOutage=async function(){
+  let a=$("devAddr").value.trim(),d=$("devDist").value,list=devMultiAddrs.slice();
+  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
+  if(!list.length)return toast("Добавьте адрес!");
+
+  let md=$("devModeSel").value,k=$("devKind").value,org=$("devOrg").value;
+  let rsn=$("devReason").value.trim()||REASONS[k][0];
+  let stAt=parseSmartDateVl($("devStD")?.value,$("devStT")?.value);
+  let enAt=$("devUnk").checked?0:parseSmartDateVl($("devEnD")?.value,$("devEnT")?.value);
+  let req="№"+(171000+Math.floor(Math.random()*9000));
+
+  for(let i=0;i<list.length;i++){
+    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});
+  }
+  devMultiAddrs=new Array();
+  toast("✅ Заявка "+req+" опубликована!");await syncAll();renderDev();
+};
 
 </script>
 </body>
