@@ -499,3 +499,6 @@ async function confApp(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let h
 async function closeOutage(id){let now=vlNow(),o=outages.find(x=>x.id===id),p={status:"closed"};if(!o||!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(id),"PATCH",p);toast("🔒 Закрыто!");await syncAll();if(curView==="dev")renderDev();}
 async function closeWholeReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned")),now=vlNow();for(let o of grp){let p={status:"closed"};if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);}toast("🔒 Заявка "+req+" закрыта!");await syncAll();renderDev();}
 window.addEventListener("load",()=>{syncAll();setInterval(syncAll,4000);});
+</script>
+</body>
+</html>
