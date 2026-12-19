@@ -1161,6 +1161,56 @@ createOutage=async function(){
   devMultiAddrs=new Array();
   toast("✅ Заявка "+req+" опубликована!");await syncAll();renderDev();
 };
+// === АВТО-ПОДСТАНОВКА ВЫБРАННОГО ДОМА + 100% НАДЁЖНОЕ СОХРАНЕНИЕ ЗАЯВКИ ===
+const _origRenderDevFinal=renderDev;
+renderDev=function(){
+  _origRenderDevFinal();
+  let firstSel=$("mainView").querySelector("select");
+  if(firstSel&&!firstSel.id){
+    firstSel.id="devAddrSel2";
+    firstSel.onchange=function(){
+      let o=this.options[this.selectedIndex];
+      if(o&&o.value){
+        $("devAddr").value=o.value;
+        if(o.dataset.d)$("devDist").value=o.dataset.d;
+      }
+    };
+  }
+};
+
+createOutage=async function(){
+  let selV=($("devAddrSel2")?.value||"").trim();
+  let inpV=($("devAddr")?.value||"").trim();
+  let a=inpV||selV;
+  let d=$("devDist")?.value||"Ленинский район";
+  let list=devMultiAddrs.slice();
+  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
+  if(!list.length)return toast("Выберите дом из списка или впишите адрес!");
+
+  let md=$("devModeSel")?.value||"active";
+  let k=$("devKind")?.value||"cold";
+  let org=$("devOrg")?.value||"АО ВПЭС (электрические сети)";
+  let rsn=($("devReason")?.value||"").trim()||REASONS[k][0];
+
+  let allStT=$("mainView").querySelectorAll("#devStT");
+  let stTime=allStT.length?allStT[allStT.length-1].value:vlNowTimeStr();
+  let allEnT=$("mainView").querySelectorAll("#devEnT");
+  let enTime=allEnT.length?allEnT[allEnT.length-1].value:"22:00";
+
+  let stAt=readDateSelects("devSt",stTime);
+  let enAt=$("devUnk")?.checked?0:readDateSelects("devEn",enTime);
+  let req="№"+(171000+Math.floor(Math.random()*9000));
+
+  for(let i=0;i<list.length;i++){
+    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    let res=await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});
+    if(!res)return toast("❌ Ошибка записи в базу!");
+  }
+  devMultiAddrs=new Array();
+  toast("✅ Заявка "+req+" создана ("+vlFmt(stAt,true)+")!");
+  await syncAll();renderDev();
+};
 
 </script>
 </body>
