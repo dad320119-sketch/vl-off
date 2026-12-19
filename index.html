@@ -972,6 +972,77 @@ renderHouse=function(id){
     }
   }
 };
+// === УДАЛЕНИЕ / СМЕНА РАЙОНА ДОМА + ВЫБОР ДАТЫ/ВРЕМЕНИ НАЧАЛА ДЛЯ АВАРИЙНЫХ ЗАЯВОК ===
+function vlNowTimeStr(){
+  return new Date(vlNow()).toLocaleTimeString("ru-RU",{timeZone:"Asia/Vladivostok",hour:"2-digit",minute:"2-digit"});
+}
+
+async function deleteHouseFromDb(){
+  let hid=$("delHouseSel")?.value;
+  if(!hid)return toast("Выберите дом из списка!");
+  await sb("vl_houses?id=eq."+encodeURIComponent(hid),"DELETE");
+  await sb("vl_outages?house_id=eq."+encodeURIComponent(hid),"DELETE");
+  await sb("vl_reports?house_id=eq."+encodeURIComponent(hid),"DELETE");
+  if(myHouseId===hid){myHouseId="H1";localStorage.setItem("vl_my_house","H1");}
+  toast("🗑️ Дом и его записи удалены из базы!");
+  await syncAll();renderDev();
+}
+
+async function fixHouseDistrict(){
+  let hid=$("delHouseSel")?.value,dist=$("fixHouseDistSel")?.value;
+  if(!hid)return toast("Выберите дом из списка!");
+  await sb("vl_houses?id=eq."+encodeURIComponent(hid),"PATCH",{district:dist});
+  await sb("vl_outages?house_id=eq."+encodeURIComponent(hid),"PATCH",{district:dist});
+  toast("✅ Район дома изменён на "+dist+"!");
+  await syncAll();renderDev();
+}
+
+const _origRenderDevManage=renderDev;
+renderDev=function(){
+  _origRenderDevManage();
+  let plB=$("devPlB");
+  if(plB){
+    plB.style.display="block";
+    let lbl=plB.querySelector("div");
+    if(lbl)lbl.textContent="Дата и время начала (можно указать вчера или любую дату):";
+    let stT=$("devStT");
+    if(stT)stT.value=vlNowTimeStr();
+  }
+  let mSel=$("devModeSel");
+  if(mSel)mSel.onchange=null;
+
+  let boxes=$("mainView").querySelectorAll(".box");
+  let addHouseBox=boxes[2];
+  if(addHouseBox&&!$("delHouseSel")){
+    let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+    let hOpts='<option value="">— Выберите дом ('+sorted.length+') —</option>'+sorted.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.addr)+' ('+esc(x.district)+')</option>').join("");
+    let mgBox=document.createElement("div");
+    mgBox.className="box";
+    mgBox.innerHTML='<h4 style="margin-bottom:8px">🗑️ Управление домами (сменить район / удалить)</h4><select id="delHouseSel">'+hOpts+'</select><select id="fixHouseDistSel"><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><div style="display:flex;gap:6px"><button class="btn btn-g" style="padding:8px;font-size:13px" onclick="fixHouseDistrict()">✏️ Сменить район</button><button class="btn btn-d" style="padding:8px;font-size:13px" onclick="deleteHouseFromDb()">🗑️ Удалить дом</button></div>';
+    addHouseBox.parentNode.insertBefore(mgBox,addHouseBox.nextSibling);
+  }
+};
+
+createOutage=async function(){
+  let a=$("devAddr").value.trim(),d=$("devDist").value,list=devMultiAddrs.slice();
+  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
+  if(!list.length)return toast("Добавьте адрес!");
+
+  let md=$("devModeSel").value,k=$("devKind").value,org=$("devOrg").value;
+  let rsn=$("devReason").value.trim()||REASONS[k][0];
+  let stAt=Date.parse(($("devStD")?.value||vlTodayIso())+"T"+($("devStT")?.value||vlNowTimeStr())+":00+10:00")||vlNow();
+  let enAt=$("devUnk").checked?0:(Date.parse($("devEnD").value+"T"+$("devEnT").value+":00+10:00")||0);
+  if(enAt>0&&enAt<=vlNow()&&md==="active")md="closed";
+  let req="№"+(171000+Math.floor(Math.random()*9000));
+
+  for(let i=0;i<list.length;i++){
+    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});
+  }
+  devMultiAddrs=new Array();
+  toast("✅ Заявка "+req+" сохранена!");await syncAll();renderDev();
+};
 
 </script>
 </body>
