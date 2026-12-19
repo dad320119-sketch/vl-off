@@ -1107,6 +1107,60 @@ createOutage=async function(){
   devMultiAddrs=new Array();
   toast("✅ Заявка "+req+" опубликована!");await syncAll();renderDev();
 };
+// === БЕЗОТКАЗНЫЙ ВЫБОР ДАТЫ (ДЕНЬ / МЕСЯЦ / ГОД) ВМЕСТО КАПРИЗНОГО INPUT DATE ===
+function buildDateSelects(prefix,defDate){
+  let d=defDate||new Date(vlNow()+10*3600000);
+  let curD=d.getUTCDate(),curM=d.getUTCMonth()+1,curY=d.getUTCFullYear();
+  let months=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+  let dOpts="";for(let i=1;i<=31;i++)dOpts+='<option value="'+i+'"'+(i===curD?' selected':'')+'>'+i+'</option>';
+  let mOpts="";months.forEach((m,idx)=>{let v=idx+1;mOpts+='<option value="'+v+'"'+(v===curM?' selected':'')+'>'+m+'</option>';});
+  let yOpts="";[2025,2026,2027].forEach(y=>{yOpts+='<option value="'+y+'"'+(y===curY?' selected':'')+'>'+y+'</option>';});
+  return '<div style="display:flex;gap:4px;margin-bottom:6px"><select id="'+prefix+'Day" style="margin:0;flex:1">'+dOpts+'</select><select id="'+prefix+'Mon" style="margin:0;flex:2">'+mOpts+'</select><select id="'+prefix+'Yr" style="margin:0;flex:1.3">'+yOpts+'</select></div>';
+}
+
+function readDateSelects(prefix,tStr){
+  let day=String($(""+prefix+"Day")?.value||"1").padStart(2,"0");
+  let mon=String($(""+prefix+"Mon")?.value||"1").padStart(2,"0");
+  let yr=String($(""+prefix+"Yr")?.value||"2026");
+  let tm=String(tStr||"12:00").trim()||"12:00";
+  let ts=Date.parse(yr+"-"+mon+"-"+day+"T"+tm+":00+10:00");
+  return isNaN(ts)?vlNow():ts;
+}
+
+const _origRenderDevDateSel=renderDev;
+renderDev=function(){
+  _origRenderDevDateSel();
+  let stD=$("devStD"),enD=$("devEnD");
+  if(stD&&stD.parentElement){
+    let tmVal=$("devStT")?.value||vlNowTimeStr();
+    stD.parentElement.outerHTML=buildDateSelects("devSt")+'<input id="devStT" type="time" value="'+tmVal+'" style="margin-bottom:4px">';
+  }
+  if(enD&&enD.parentElement){
+    let tmVal=$("devEnT")?.value||"22:00";
+    enD.parentElement.outerHTML=buildDateSelects("devEn")+'<input id="devEnT" type="time" value="'+tmVal+'" style="margin-bottom:4px">';
+  }
+};
+
+createOutage=async function(){
+  let a=$("devAddr").value.trim(),d=$("devDist").value,list=devMultiAddrs.slice();
+  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
+  if(!list.length)return toast("Добавьте адрес!");
+
+  let md=$("devModeSel").value,k=$("devKind").value,org=$("devOrg").value;
+  let rsn=$("devReason").value.trim()||REASONS[k][0];
+  let stAt=readDateSelects("devSt",$("devStT")?.value);
+  let enAt=$("devUnk")?.checked?0:readDateSelects("devEn",$("devEnT")?.value);
+  let req="№"+(171000+Math.floor(Math.random()*9000));
+
+  for(let i=0;i<list.length;i++){
+    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    let res=await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});
+    if(!res)return toast("❌ Ошибка сохранения заявки в базу!");
+  }
+  devMultiAddrs=new Array();
+  toast("✅ Заявка "+req+" опубликована!");await syncAll();renderDev();
+};
 
 </script>
 </body>
