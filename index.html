@@ -739,6 +739,24 @@ checkMassOutage=async function(h,k){
   "АО «Дальневосточная генерирующая компания» (ДГК)","ФГБУ «ЦЖКУ» Минобороны России",
   "ООО «Ремстройцентр»","ООО «УК «Приморский край»","ООО «УК «Дальневосточная»"
 ].forEach(o=>{if(!ORGS.includes(o))ORGS.push(o);});
+// === ДОБАВЛЯЕМ ООО "УК "ПРИМКОМСИСТЕМЫ" + «(АКТУАЛЬНО В ТЕЧЕНИЕ ЧАСА)» ===
+[
+  "ООО \"УК \"ПримКомСистемы\"","Аварийная служба ООО \"ЖилКомСервис\"",
+  "ООО \"ЖилКомСервис\"","МУПВ \"Центральный\"","ООО \"УК \"Тихая\""
+].forEach(o=>{if(!ORGS.includes(o))ORGS.push(o);});
+
+hoursLeftWord=function(h){
+  if(h<=1)return "в течение часа";
+  let m10=h%10,m100=h%100;
+  let w=(m10===1&&m100!==11)?"час":(m10>=2&&m10<=4&&(m100<10||m100>=20))?"часа":"часов";
+  return "ещё "+h+" "+w;
+};
+fmtEndVl=function(endTs){
+  let e=Number(endTs||0);
+  if(!e)return "время окончания неизвестно";
+  let remH=Math.max(1,Math.ceil((e-vlNow())/3600000));
+  return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально "+hoursLeftWord(remH)+")</span>";
+};
 
 </script>
 </body>
