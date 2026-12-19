@@ -499,6 +499,82 @@ async function confApp(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let h
 async function closeOutage(id){let now=vlNow(),o=outages.find(x=>x.id===id),p={status:"closed"};if(!o||!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(id),"PATCH",p);toast("🔒 Закрыто!");await syncAll();if(curView==="dev")renderDev();}
 async function closeWholeReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned")),now=vlNow();for(let o of grp){let p={status:"closed"};if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);}toast("🔒 Заявка "+req+" закрыта!");await syncAll();renderDev();}
 window.addEventListener("load",()=>{syncAll();setInterval(syncAll,4000);});
+  // === ДОБАВЛЕНИЕ ДОМОВ В ЗАЯВКУ, ПРОДЛЕНИЕ ВРЕМЕНИ ЗАЯВКИ И СОРТИРОВКА В ПАНЕЛИ ===
+const _origRenderDevExt=renderDev;
+renderDev=function(){
+  _origRenderDevExt();
+  let actAndPlan=outages.filter(o=>o.status==="active"||o.status==="planned");
+  let boxes=$("mainView").querySelectorAll(".box");
+  let targetBox=boxes[boxes.length-1];
+  if(!targetBox)return;
+
+  let byReq={};
+  actAndPlan.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
+  let reqKeys=Object.keys(byReq);
+  let html="<h4 style='margin-bottom:8px'>⚡ Заявки ("+reqKeys.length+" / "+actAndPlan.length+" домов)</h4>";
+  if(!reqKeys.length)html+="<div style='color:var(--sub);font-size:13px'>Активных и плановых заявок нет</div>";
+
+  reqKeys.forEach(req=>{
+    let grp=byReq[req].slice().sort((a,b)=>{
+      let sa=String(a.addr||"").split(" ").slice(0,-1).join(" "),sb=String(b.addr||"").split(" ").slice(0,-1).join(" ");
+      return sa!==sb?sa.localeCompare(sb,"ru"):cmpHouseNum(String(a.addr||"").split(" ").pop(),String(b.addr||"").split(" ").pop());
+    });
+    let m=grp[0],c=CATS[m.kind]||CATS.cold;
+    html+="<div style='padding:9px 0;border-bottom:1px solid var(--brd);font-size:13px'>";
+    html+="<div class='row-sb'><b>"+c.ico+" "+c.n+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</b>"+(m.status==="planned"?"<span class='sub-pill' style='margin:0'>ПЛАН</span>":"")+"</div>";
+    html+="<div style='color:var(--sub);font-size:12px;margin:2px 0'>"+esc(m.reason)+" • "+esc(m.org)+"</div>";
+    html+="<div style='font-size:12px;color:var(--link);margin:2px 0'>"+fmtEndVl(m.end_at)+"</div>";
+    html+="<div style='margin:5px 0'>"+grp.map(o=>"<span class='sub-pill' style='margin:2px 4px 2px 0'>"+esc(o.addr)+" <b style='color:var(--bad);cursor:pointer;padding-left:3px' onclick='closeOutage(\""+o.id+"\")'>×</b></span>").join("")+"</div>";
+    html+="<div style='display:flex;gap:5px;margin-top:6px;flex-wrap:wrap'><button class='btn' style='flex:1;padding:6px;font-size:12px' onclick='openAddToReqMod(\""+esc(req)+"\")'>➕ Добавить дома</button><button class='btn btn-g' style='flex:1;padding:6px;font-size:12px' onclick='openExtendReqMod(\""+esc(req)+"\")'>⏰ Продлить</button><button class='btn btn-d' style='width:100%;padding:6px;font-size:12px;margin-top:4px' onclick='closeWholeReq(\""+esc(req)+"\")'>🔒 Закрыть всю заявку</button></div></div>";
+  });
+  targetBox.innerHTML=html;
+};
+
+function openAddToReqMod(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  addReqAddrs=new Array();
+  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+  let hOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"'>"+esc(x.addr)+" ("+esc(x.district)+")</option>").join("");
+  let h="<h3>➕ Добавить дома в "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Уже в заявке: "+grp.map(x=>esc(x.addr)).join(", ")+"</p>";
+  h+="<select onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"addReqInp\").value=o.value;$(\"addReqDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select>";
+  h+="<input id='addReqInp' placeholder='Или впишите адрес вручную...'><select id='addReqDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select>";
+  h+="<button class='btn btn-g' style='padding:7px;font-size:13px;margin-bottom:6px' onclick='let a=$(\"addReqInp\").value.trim(),d=$(\"addReqDist\").value;if(a){addReqAddrs.push({addr:a,dist:d});$(\"addReqInp\").value=\"\";$(\"addReqTags\").innerHTML=addReqAddrs.map(x=>\"<span class=sub-pill>\"+esc(x.addr)+\"</span> \").join(\"\");}'>+ В список добавления</button><div id='addReqTags' style='margin-bottom:8px'></div>";
+  h+="<button class='btn' style='margin-bottom:6px' onclick='saveAddToReq(\""+esc(req)+"\")'>Сохранить в заявку</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
+  openMod(h);
+}
+async function saveAddToReq(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район",list=addReqAddrs.slice();
+  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
+  if(!list.length)return toast("Добавьте хотя бы 1 дом!");
+  let m=grp[0],now=vlNow();
+  for(let i=0;i<list.length;i++){
+    if(grp.some(g=>g.addr.toLowerCase()===list[i].addr.toLowerCase()))continue;
+    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(now+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    await sb("vl_outages","POST",{id:"O_"+(now+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true});
+  }
+  addReqAddrs=new Array();closeMod();toast("✅ Дома добавлены в "+req+"!");await syncAll();renderDev();
+}
+
+function openExtendReqMod(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  let curEnd=Number(grp[0].end_at||0)||vlNow();
+  let h="<h3>⏰ Продлить заявку "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Укажите новую дату и время окончания ("+grp.length+" дом.):</p>";
+  h+=dateSelHtml("ext",curEnd)+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0 10px'><input id='extUnk' type='checkbox' style='width:auto;margin:0'> Время окончания неизвестно</label>";
+  h+="<button class='btn' style='margin-bottom:6px' onclick='saveExtendReq(\""+esc(req)+"\")'>Применить новое время</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
+  openMod(h);
+}
+async function saveExtendReq(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  let newEnd=$("extUnk")?.checked?0:readDateSel("ext",$("extT")?.value);
+  for(let o of grp)await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{end_at:newEnd});
+  closeMod();toast("⏰ Время заявки "+req+" обновлено!");await syncAll();renderDev();
+}
+
 </script>
 </body>
 </html>
