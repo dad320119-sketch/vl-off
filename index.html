@@ -1043,6 +1043,39 @@ createOutage=async function(){
   devMultiAddrs=new Array();
   toast("✅ Заявка "+req+" сохранена!");await syncAll();renderDev();
 };
+// === РУЧНОЙ ВВОД АДРЕСА + НАДЁЖНОЕ УДАЛЕНИЕ И СМЕНА РАЙОНА ПО АДРЕСУ ===
+async function runManageHouse(mode){
+  let selA=($("delHouseSel")?.value||"").trim();
+  let inpA=($("delHouseInp")?.value||"").trim();
+  let addr=inpA||selA;
+  if(!addr)return toast("Выберите дом из списка или впишите адрес!");
+  let dist=$("fixHouseDistSel")?.value||"Ленинский район";
+
+  if(mode==="del"){
+    await sb("vl_houses?addr=ilike."+encodeURIComponent(addr),"DELETE");
+    await sb("vl_outages?addr=ilike."+encodeURIComponent(addr),"DELETE");
+    await sb("vl_reports?addr=ilike."+encodeURIComponent(addr),"DELETE");
+    houses=houses.filter(x=>x.addr.toLowerCase()!==addr.toLowerCase());
+    toast("🗑️ Адрес «"+addr+"» полностью удалён!");
+  }else{
+    await sb("vl_houses?addr=ilike."+encodeURIComponent(addr),"PATCH",{district:dist});
+    await sb("vl_outages?addr=ilike."+encodeURIComponent(addr),"PATCH",{district:dist});
+    houses.forEach(x=>{if(x.addr.toLowerCase()===addr.toLowerCase())x.district=dist;});
+    toast("✅ Район для «"+addr+"» изменён на "+dist+"!");
+  }
+  await syncAll();renderDev();
+}
+
+const _origRenderDevFix2=renderDev;
+renderDev=function(){
+  _origRenderDevFix2();
+  let sel=$("delHouseSel");
+  if(!sel)return;
+  let box=sel.parentElement;
+  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+  let hOpts='<option value="">— Выберите дом из списка ('+sorted.length+') —</option>'+sorted.map(x=>'<option value="'+esc(x.addr)+'">'+esc(x.addr)+' ('+esc(x.district)+')</option>').join("");
+  box.innerHTML='<h4 style="margin-bottom:8px">🗑️ Управление домами (сменить район / удалить)</h4><select id="delHouseSel" onchange="if(this.value)$(\'delHouseInp\').value=this.value">'+hOpts+'</select><input id="delHouseInp" placeholder="Или впишите адрес вручную..."><select id="fixHouseDistSel"><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><div style="display:flex;gap:6px"><button class="btn btn-g" style="padding:8px;font-size:13px" onclick="runManageHouse(\'fix\')">✏️ Сменить район</button><button class="btn btn-d" style="padding:8px;font-size:13px" onclick="runManageHouse(\'del\')">🗑️ Удалить дом</button></div>';
+};
 
 </script>
 </body>
