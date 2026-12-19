@@ -720,6 +720,15 @@ renderHouse=function(id){
     }
   });
 };
+// === МАССОВОЕ ОТКЛЮЧЕНИЕ ПО ЖАЛОБАМ: ВСЕГДА «ВРЕМЯ ОКОНЧАНИЯ НЕИЗВЕСТНО» ===
+checkMassOutage=async function(h,k){
+  let now=vlNow(),same=reports.filter(r=>r.house_id===h.id&&r.kind===k&&r.status==="new"&&!String(r.details||"").startsWith("CMT|")&&now-Number(r.created_at)<6*3600000);
+  if(same.length>=3&&!outages.some(o=>o.house_id===h.id&&o.kind===k&&o.status==="active")){
+    let nm={cold:"Массовое отключение холодного водоснабжения",elec:"Массовое отключение электроснабжения",heat:"Массовое отключение отопления",hot:"Массовое отключение горячего водоснабжения"};
+    await sb("vl_outages","POST",{id:"O_MASS_"+now,house_id:h.id,addr:h.addr,district:h.district,kind:k,reason:nm[k],org:"—",req_num:"№"+(172000+Math.floor(Math.random()*9000)),status:"active",started_at:now,end_at:0,is_mass:true});
+    for(let r of same)await sb("vl_reports?id=eq."+encodeURIComponent(r.id),"PATCH",{status:"approved"});
+  }
+};
 
 </script>
 </body>
