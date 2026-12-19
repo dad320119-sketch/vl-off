@@ -757,6 +757,86 @@ fmtEndVl=function(endTs){
   let remH=Math.max(1,Math.ceil((e-vlNow())/3600000));
   return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально "+hoursLeftWord(remH)+")</span>";
 };
+// === ДОБАВЛЕНИЕ И УДАЛЕНИЕ ДОМОВ В УЖЕ ОТКРЫТОЙ ЗАЯВКЕ (№171XXX) ===
+const _origRenderDevMulti=renderDev;
+renderDev=function(){
+  _origRenderDevMulti();
+  let actAndPlan=outages.filter(o=>o.status==="active"||o.status==="planned");
+  let boxes=$("mainView").querySelectorAll(".box");
+  let targetBox=boxes[boxes.length-1];
+  if(!targetBox)return;
+
+  let byReq={};
+  actAndPlan.forEach(o=>{
+    let r=o.req_num||o.id;
+    if(!byReq[r])byReq[r]=new Array();
+    byReq[r].push(o);
+  });
+
+  let reqKeys=Object.keys(byReq);
+  let html='<h4 style="margin-bottom:8px">⚡ Активные и плановые заявки ('+reqKeys.length+' заявок / '+actAndPlan.length+' домов)</h4>';
+  if(!reqKeys.length)html+='<div style="color:var(--sub);font-size:13px">Активных и плановых заявок нет</div>';
+
+  reqKeys.forEach(req=>{
+    let grp=byReq[req],m=grp[0],c=CATS[m.kind]||CATS.cold;
+    html+='<div style="padding:9px 0;border-bottom:1px solid var(--brd);font-size:13px">';
+    html+='<div class="row-sb"><b>'+c.ico+' '+c.n+' (<button class="lnk" onclick="openReqCard(\''+esc(req)+'\')">'+esc(req)+'</button>)</b>'+(m.status==="planned"?'<span class="sub-pill" style="margin:0">ПЛАН</span>':'')+'</div>';
+    html+='<div style="color:var(--sub);font-size:12px;margin:2px 0">'+esc(m.reason)+' • '+esc(m.org)+'</div>';
+    html+='<div style="margin:5px 0">'+grp.map(o=>'<span class="sub-pill" style="margin:2px 4px 2px 0">'+esc(o.addr)+' <b style="color:var(--bad);cursor:pointer;padding-left:3px" title="Закрыть только этот дом" onclick="closeOutage(\''+o.id+'\')">×</b></span>').join("")+'</div>';
+    html+='<div style="display:flex;gap:6px;margin-top:6px"><button class="btn" style="padding:6px;font-size:12px" onclick="openAddToReqMod(\''+esc(req)+'\')">➕ Добавить дома</button><button class="btn btn-d" style="padding:6px;font-size:12px" onclick="closeWholeReq(\''+esc(req)+'\')">🔒 Закрыть всю заявку</button></div></div>';
+  });
+  targetBox.innerHTML=html;
+};
+
+let addToReqList=new Array();
+function openAddToReqMod(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  addToReqList=new Array();
+  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+  let hOpts='<option value="">— Выберите дом ('+sorted.length+') —</option>'+sorted.map(x=>'<option value="'+esc(x.addr)+'" data-d="'+esc(x.district)+'">'+esc(x.addr)+' ('+esc(x.district)+')</option>').join("");
+  let h='<h3>➕ Добавить дома в '+esc(req)+'</h3><p style="font-size:12px;color:var(--sub);margin:4px 0 8px">Уже в заявке: '+grp.map(x=>esc(x.addr)).join(", ")+'</p>';
+  h+='<select onchange="let o=this.options[this.selectedIndex];if(o.value){$(\'addReqInp\').value=o.value;$(\'addReqDist\').value=o.dataset.d||\'Ленинский район\';}">'+hOpts+'</select>';
+  h+='<input id="addReqInp" placeholder="Или впишите адрес вручную..."><select id="addReqDist"><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select>';
+  h+='<button class="btn btn-g" style="padding:7px;font-size:13px;margin-bottom:6px" onclick="pushAddReqAddr()">+ В список добавления</button><div id="addReqTags" style="margin-bottom:8px"></div>';
+  h+='<button class="btn" style="margin-bottom:6px" onclick="saveAddToReq(\''+esc(req)+'\')">Сохранить и добавить в заявку</button><button class="btn btn-g" onclick="closeMod()">Отмена</button>';
+  openMod(h);
+}
+function pushAddReqAddr(){
+  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район";
+  if(!a)return toast("Выберите или введите адрес!");
+  if(!addToReqList.some(x=>x.addr.toLowerCase()===a.toLowerCase()))addToReqList.push({addr:a,dist:d});
+  $("addReqInp").value="";
+  $("addReqTags").innerHTML=addToReqList.map((x,i)=>'<span class="sub-pill">'+esc(x.addr)+' <b style="color:var(--bad);cursor:pointer" onclick="addToReqList.splice('+i+',1);$(\'addReqTags\').innerHTML=\'\'">×</b></span> ').join("");
+}
+async function saveAddToReq(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  let curA=($("addReqInp")?.value||"").trim(),curD=$("addReqDist")?.value||"Ленинский район";
+  let list=addToReqList.slice();
+  if(curA&&!list.some(x=>x.addr.toLowerCase()===curA.toLowerCase()))list.push({addr:curA,dist:curD});
+  if(!list.length)return toast("Добавьте хотя бы 1 дом!");
+
+  let m=grp[0],now=vlNow();
+  for(let i=0;i<list.length;i++){
+    let it=list[i];
+    if(grp.some(g=>g.addr.toLowerCase()===it.addr.toLowerCase()))continue;
+    let hObj=houses.find(x=>x.addr.toLowerCase()===it.addr.toLowerCase());
+    if(!hObj){hObj={id:"HC_"+(now+i),addr:it.addr,district:it.dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
+    await sb("vl_outages","POST",{id:"O_"+(now+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true});
+  }
+  addToReqList=new Array();closeMod();toast("✅ Дома добавлены в "+req+"!");await syncAll();renderDev();
+}
+async function closeWholeReq(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  let now=vlNow();
+  for(let o of grp){
+    let p={status:"closed"};
+    if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;
+    await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);
+  }
+  toast("🔒 Вся заявка "+req+" закрыта!");await syncAll();renderDev();
+}
 
 </script>
 </body>
