@@ -1073,6 +1073,38 @@ renderDev=function(){
     firstBox.parentNode.insertBefore(bBox,firstBox.nextSibling);
   }
 };
+// === ВЕЧНАЯ ЗАЩИТА ТВОИХ ДОБАВЛЕННЫХ УК, ПРИВЯЗОК УК ДОМОВ И СОСЕДЕЙ ===
+const _origSyncAllOrgsSafe=syncAll;
+syncAll=async function(){
+  let prevCustom=Array.isArray(cfg.customOrgs)?cfg.customOrgs.slice():new Array();
+  let savedLocal=[];
+  try{savedLocal=JSON.parse(localStorage.getItem("vl_eternal_orgs")||"[]");}catch(e){}
+
+  await _origSyncAllOrgsSafe();
+
+  let merged=new Set([...(Array.isArray(cfg.customOrgs)?cfg.customOrgs:[]),...prevCustom,...savedLocal]);
+  cfg.customOrgs=Array.from(merged);
+  if(cfg.customOrgs.length){
+    localStorage.setItem("vl_eternal_orgs",JSON.stringify(cfg.customOrgs));
+  }
+  if(curView==="dev")renderDev();
+};
+
+const _origAddOrgOnlySafe=addOrgOnly;
+addOrgOnly=async function(){
+  let v=($("newOrg")?.value||"").trim();
+  if(!v)return toast("Введите название УК или организации!");
+  let savedLocal=[];
+  try{savedLocal=JSON.parse(localStorage.getItem("vl_eternal_orgs")||"[]");}catch(e){}
+  if(!savedLocal.includes(v))savedLocal.unshift(v);
+  localStorage.setItem("vl_eternal_orgs",JSON.stringify(savedLocal));
+  if(!Array.isArray(cfg.customOrgs))cfg.customOrgs=new Array();
+  if(!cfg.customOrgs.includes(v))cfg.customOrgs.unshift(v);
+  await saveCfg();
+  $("newOrg").value="";
+  toast("✅ Организация «"+v+"» навсегда сохранена в облако!");
+  renderDev();
+};
 
 </script>
 </body>
