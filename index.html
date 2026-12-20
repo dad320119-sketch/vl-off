@@ -730,6 +730,102 @@ runAutomation=async function(){
     }
   }
 };
+// === РУЧНАЯ НАСТРОЙКА СОСЕДНИХ ДОМОВ (С ЛЮБОЙ УЛИЦЫ) В ПАНЕЛИ РАЗРАБОТЧИКА ===
+function getCustomNeighIds(hid){
+  if(!cfg.neighbors||!Array.isArray(cfg.neighbors[hid]))return new Array();
+  return cfg.neighbors[hid];
+}
+
+async function addCustomNeighbor(){
+  let h1=$("nbMainSel")?.value,h2=$("nbSubSel")?.value;
+  if(!h1||!h2)return toast("Выберите оба дома!");
+  if(h1===h2)return toast("Нельзя привязать дом к самому себе!");
+  if(!cfg.neighbors)cfg.neighbors={};
+  if(!Array.isArray(cfg.neighbors[h1]))cfg.neighbors[h1]=new Array();
+  if(!cfg.neighbors[h1].includes(h2))cfg.neighbors[h1].push(h2);
+  await saveCfg();toast("✅ Соседний дом привязан!");renderDev();
+}
+
+async function delCustomNeighbor(h1,h2){
+  if(cfg.neighbors&&Array.isArray(cfg.neighbors[h1])){
+    cfg.neighbors[h1]=cfg.neighbors[h1].filter(x=>x!==h2);
+    await saveCfg();toast("🗑️ Связь удалена");renderDev();
+  }
+}
+
+const _origRenderDevNeigh=renderDev;
+renderDev=function(){
+  _origRenderDevNeigh();
+  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+  let opts="<option value=''>— Выберите дом —</option>"+sorted.map(x=>"<option value='"+esc(x.id)+"'>"+esc(x.addr)+" ("+esc(x.district)+")</option>").join("");
+  let curMain=window._nbSelMain||"";
+  let listHtml="";
+  if(cfg.neighbors){
+    Object.keys(cfg.neighbors).forEach(hid=>{
+      let arr=cfg.neighbors[hid];if(!Array.isArray(arr)||!arr.length)return;
+      let mObj=houses.find(x=>x.id===hid);if(!mObj)return;
+      let tags=arr.map(nid=>{let nObj=houses.find(x=>x.id===nid);return nObj?("<span class='sub-pill'>"+esc(nObj.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='delCustomNeighbor(\""+hid+"\",\""+nid+"\")'>×</b></span> "):"";}).join("");
+      listHtml+="<div style='font-size:12px;margin-top:6px'><b>Для "+esc(mObj.addr)+":</b><br>"+tags+"</div>";
+    });
+  }
+  let boxes=$("mainView").querySelectorAll(".box");
+  let target=boxes[2]||boxes[boxes.length-1];
+  if(target&&!$("nbMainSel")){
+    let nbBox=document.createElement("div");nbBox.className="box";
+    nbBox.innerHTML="<h4 style='margin-bottom:8px'>🏘️ Соседние дома (с любой улицы)</h4><div style='font-size:12px;color:var(--sub)'>Для какого дома:</div><select id='nbMainSel' onchange='window._nbSelMain=this.value'>"+opts+"</select><div style='font-size:12px;color:var(--sub)'>Какой дом считать соседним:</div><select id='nbSubSel'>"+opts+"</select><button class='btn btn-g' onclick='addCustomNeighbor()'>+ Привязать соседа</button>"+listHtml;
+    target.parentNode.insertBefore(nbBox,target.nextSibling);
+    if(curMain)$("nbMainSel").value=curMain;
+  }
+};
+
+const _origRenderHouseNeigh=renderHouse;
+renderHouse=function(id){
+  _origRenderHouseNeigh(id);
+  if(houseSubTab!=="off")return;
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  let custIds=getCustomNeighIds(hObj.id);
+  if(!custIds.length)return;
+
+  let now=vlNow(),todayStr=vlDayKey(now);
+  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
+  let hPlan=outages.filter(o=>o.house_id===hObj.id&&o.status==="planned");
+  let hReps=reports.filter(r=>r.house_id===hObj.id&&!String(r.details||"").startsWith("CMT|")&&vlDayKey(r.created_at)===todayStr);
+  let mySt=String(hObj.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+
+  let extraHtml="";
+  activeKinds().forEach(k=>{
+    let hasOwn=hAct.some(x=>x.kind===k)||hPlan.some(x=>x.kind===k)||hReps.some(r=>r.kind===k);
+    if(hasOwn)return;
+
+    let isNeigh=o=>(custIds.includes(o.house_id)||(mySt&&o.house_id!==hObj.id&&String(o.addr||"").toLowerCase().startsWith(mySt+" ")));
+    let neighAct=outages.filter(o=>o.status==="active"&&o.kind===k&&isNeigh(o));
+    let neighRep=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&r.kind===k&&r.status==="new"&&(now-Number(r.created_at||0)<=18*60000)&&isNeigh(r));
+    if(!neighAct.length&&!neighRep.length)return;
+
+    let alreadyShown=Array.from($("mainView").querySelectorAll("b")).some(el=>el.textContent.trim()===CATS[k].n);
+    if(alreadyShown)return;
+
+    extraHtml+="<div style='padding:12px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:6px'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span><b style='font-size:16px'>"+CATS[k].n+"</b></div>";
+    if(neighAct.length){
+      let old=neighAct.reduce((a,b)=>Number(a.started_at)<Number(b.started_at)?a:b);
+      let nm=Math.floor(Math.max(0,now-Number(old.started_at||now))/3600000)>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
+      extraHtml+="<div style='font-size:13px;line-height:1.5'>нет по соседству &nbsp;<span style='color:var(--sub)'>"+nm+"</span><br>"+neighAct.map(n=>"<button class='lnk' onclick='openHouse(\""+n.house_id+"\")'>"+esc(n.addr)+"</button>").join(", ")+"</div>";
+    }else if(neighRep.length){
+      let seenN=new Set(),uN=new Array();neighRep.forEach(r=>{if(!seenN.has(r.house_id)){seenN.add(r.house_id);uN.push(r);}});
+      extraHtml+="<div style='font-size:13px;line-height:1.5'><b>"+neighRep.length+" "+plur(neighRep.length,"сообщение","сообщения","сообщений")+", что нет по соседству</b> <span style='color:var(--sub)'>("+agoTxt(neighRep[0].created_at)+")</span><br>"+uN.map(n=>"<button class='lnk' onclick='openHouse(\""+n.house_id+"\")'>"+esc(n.addr)+"</button>").join(", ")+"</div>";
+    }
+    extraHtml+="</div>";
+  });
+
+  if(extraHtml){
+    let okBox=$("mainView").querySelector(".st-ok");
+    if(okBox)okBox.outerHTML=extraHtml;
+    else{
+      let subP=$("mainView").querySelector(".sub-pill");
+      if(subP)subP.insertAdjacentHTML("afterend",extraHtml);
+    }
+  }
+};
 
 </script>
 </body>
