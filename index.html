@@ -926,6 +926,47 @@ renderDev=function(){
     }
   });
 };
+// === ФИНАЛЬНАЯ ПРИВЯЗКА REPAINT, КНОПКИ «✏️ ИЗМЕНИТЬ» И ПОРЯДКА КАТЕГОРИЙ ДОМА ===
+const _origRepaintFinalFix=repaint;
+repaint=function(){
+  let ae=document.activeElement;
+  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
+  if(curView==="dev")return;
+  if(curView==="req"&&curReqNum){renderReqCard(curReqNum);return;}
+  _origRepaintFinalFix();
+};
+
+const _origRenderHouseSort4=renderHouse;
+renderHouse=function(id){
+  _origRenderHouseSort4(id);
+  if(houseSubTab!=="off")return;
+  let order=["Холодная вода","Горячая вода","Электричество","Отопление"];
+  let cards=Array.from($("mainView").children).filter(el=>el.querySelector(".ico-c")&&el.querySelector("b"));
+  if(cards.length<2)return;
+  let parent=cards[0].parentNode,anchor=cards[cards.length-1].nextSibling;
+  cards.sort((a,b)=>{
+    let ia=order.indexOf(a.querySelector("b").textContent.trim());
+    let ib=order.indexOf(b.querySelector("b").textContent.trim());
+    return (ia===-1?9:ia)-(ib===-1?9:ib);
+  });
+  cards.forEach(c=>parent.insertBefore(c,anchor));
+};
+
+const _origRenderDevEdit2=renderDev;
+renderDev=function(){
+  _origRenderDevEdit2();
+  $("mainView").querySelectorAll("button").forEach(b=>{
+    if(b.textContent.includes("Продлить")&&!b.parentElement.querySelector("[data-ed-req]")){
+      let oc=b.getAttribute("onclick")||"",m=oc.match(/openExtendReqMod\(['"]([^'"]+)['"]\)/);
+      if(m){
+        let eb=document.createElement("button");eb.className="btn btn-g";eb.setAttribute("data-ed-req","1");
+        eb.style.cssText="flex:1;padding:6px;font-size:12px";eb.textContent="✏️ Изменить";
+        eb.onclick=()=>openEditReqMod(m[1]);
+        b.parentElement.insertBefore(eb,b.nextSibling);
+      }
+    }
+  });
+};
 
 </script>
 </body>
