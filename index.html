@@ -826,6 +826,128 @@ renderHouse=function(id){
     }
   }
 };
+// === СРОЧНЫЙ ФИКС: СТОП СПАМУ ЗАЯВОК, ИНТЕРВАЛ 12–15 ЧАСОВ (1–3 ДОМА) И ПОЧИНКА «ДОБАВИТЬ ДОМ» ===
+async function ensureCfgRow(){
+  let r=await sb("vl_houses?id=eq.CFG_MAIN");
+  if(!Array.isArray(r)||!r.length){
+    await sb("vl_houses","POST",{id:"CFG_MAIN",addr:"SYSTEM_CFG",district:JSON.stringify(cfg),subs:0,is_custom:false});
+  }
+}
+
+saveCfg=async function(){
+  await ensureCfgRow();
+  localStorage.setItem("vl_cfg_backup",JSON.stringify(cfg));
+  await sb("vl_houses?id=eq.CFG_MAIN","PATCH",{district:JSON.stringify(cfg)});
+};
+
+// Сразу ставим жёсткие таймеры 12–15 часов и максимум 1–3 дома (никакого спама!)
+runAutomation=async function(){
+  if(!houses.length)return;
+  try{let b=JSON.parse(localStorage.getItem("vl_cfg_backup")||"{}");cfg=Object.assign(b,cfg);}catch(e){}
+  let now=vlNow(),changed=false;
+
+  // Если таймеры в облаке были 0 — сразу ставим им текущее время, чтобы не стреляли при входе!
+  let needSave=false;
+  if(!Number(cfg.lastAutoAt||0)){cfg.lastAutoAt=now;needSave=true;}
+  if(!Number(cfg.lastBotAt||0)){cfg.lastBotAt=now;needSave=true;}
+  if(!Number(cfg.lastPlanAt||0)){cfg.lastPlanAt=now;needSave=true;}
+  if(!Number(cfg.lastCmtAt||0)){cfg.lastCmtAt=now;needSave=true;}
+  if(needSave)await saveCfg();
+
+  // Авто-закрытие по истечении времени
+  for(let o of outages){
+    if(o.status==="planned"&&now>=Number(o.started_at||0)){
+      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"active"});
+      o.status="active";changed=true;
+    }else if(o.status==="active"&&Number(o.end_at||0)>0&&now>=Number(o.end_at)){
+      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"closed"});
+      o.status="closed";changed=true;
+    }
+  }
+
+  let orgs=allOrgs();
+  // 1. Авто-авария: строго раз в 12–15 часов, строго 1–3 дома!
+  if(now-Number(cfg.lastAutoAt)>(12+Math.random()*3)*3600000){
+    cfg.lastAutoAt=now;await saveCfg();
+    let baseH=houses[Math.floor(Math.random()*houses.length)];
+    let stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+    let pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));
+    if(!pool.length)pool=[baseH];
+    let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*3)));
+    let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)];
+    let rsn=REASONS[k][Math.floor(Math.random()*REASONS[k].length)],org=orgs[Math.floor(Math.random()*orgs.length)];
+    let req="№"+(171000+Math.floor(Math.random()*9000)),endAt=now+(2+Math.floor(Math.random()*10))*3600000;
+    for(let i=0;i<picked.length;i++){
+      await sb("vl_outages","POST",{id:"O_AU_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:rsn,org,req_num:req,status:"active",started_at:now,end_at:endAt,is_mass:picked.length>1});
+    }
+    changed=true;
+  }
+
+  // 2. Жалобы соседей/ботов: строго раз в 7–10 часов, по 1–2 сообщения (не каждые полчаса!)
+  if(now-Number(cfg.lastBotAt)>(7+Math.random()*3)*3600000){
+    cfg.lastBotAt=now;await saveCfg();
+    let h=houses[Math.floor(Math.random()*houses.length)];
+    let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)];
+    let rep={id:"R_BT_"+now,house_id:h.id,addr:h.addr,kind:k,details:"Подъезд "+(1+Math.floor(Math.random()*4))+", кв. "+(1+Math.floor(Math.random()*120)),status:"new",is_bot:true,created_at:now};
+    await sb("vl_reports","POST",rep);reports.unshift(rep);
+    await checkMassOutage(h,k);changed=true;
+  }
+
+  // 3. Авто-плановая заявка: строго раз в 48–60 часов (2–3 раза в неделю), максимум 1–3 дома, только Пн–Пт!
+  if(now-Number(cfg.lastPlanAt)>(48+Math.random()*12)*3600000){
+    cfg.lastPlanAt=now;await saveCfg();
+    let d=new Date(now+10*3600000);d.setUTCDate(d.getUTCDate()+1+Math.floor(Math.random()*3));
+    let wd=d.getUTCDay();if(wd===6)d.setUTCDate(d.getUTCDate()+2);else if(wd===0)d.setUTCDate(d.getUTCDate()+1);
+    let iso=d.toISOString().slice(0,10),stAt=Date.parse(iso+"T09:00:00+10:00"),enAt=Date.parse(iso+"T17:00:00+10:00");
+    let baseH=houses[Math.floor(Math.random()*houses.length)];
+    let stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+    let pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));
+    if(!pool.length)pool=[baseH];
+    let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*3)));
+    let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],org=orgs[Math.floor(Math.random()*orgs.length)],req="№"+(173000+Math.floor(Math.random()*6000));
+    for(let i=0;i<picked.length;i++){
+      await sb("vl_outages","POST",{id:"O_PL_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:"Плановое отключение ("+CATS[k].n.toLowerCase()+")",org,req_num:req,status:"planned",started_at:stAt,end_at:enAt,is_mass:picked.length>1});
+    }
+    changed=true;
+  }
+
+  if(changed){
+    let [osAct,osHist,rs]=await Promise.all([sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),sb("vl_reports?order=created_at.desc&limit=300")]);
+    let map=new Map();(osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));outages=Array.from(map.values());
+    if(Array.isArray(rs))reports=rs;
+  }
+};
+
+// Починка кнопки «Добавить адрес» + кнопка «🧹 Очистить авто-спам заявок» в Диспетчерской
+addHouseOnly=async function(){
+  let a=($("newHA")?.value||"").trim(),d=$("newHD")?.value||"Ленинский район";
+  if(!a)return toast("Введите адрес нового дома!");
+  if(houses.some(x=>x.addr.toLowerCase()===a.toLowerCase()))return toast("Этот дом уже есть в базе!");
+  let newH={id:"HC_"+vlNow()+"_"+Math.floor(Math.random()*999),addr:a,district:d,subs:65,is_custom:true};
+  let res=await sb("vl_houses","POST",newH);
+  if(!res)return toast("❌ Ошибка базы при добавлении дома!");
+  houses.push(newH);
+  $("newHA").value="";
+  toast("✅ Дом «"+a+"» добавлен в "+d+"!");
+  renderDev();
+};
+
+async function clearAutoSpamOutages(){
+  await sb("vl_outages?id=like.O_PL_*","DELETE");
+  await sb("vl_outages?id=like.O_AU_*","DELETE");
+  await sb("vl_reports?is_bot=eq.true","DELETE");
+  toast("🧹 Лишние авто-плановые и боты очищены!");
+  await syncAll();renderDev();
+}
+
+const _origRenderDevCleanBtn=renderDev;
+renderDev=function(){
+  _origRenderDevCleanBtn();
+  let firstBox=$("mainView").querySelector(".box");
+  if(firstBox&&!$("btnClearSpam")){
+    firstBox.insertAdjacentHTML("beforeend",'<button id="btnClearSpam" class="btn btn-d" style="margin-top:8px;padding:8px;font-size:12px" onclick="clearAutoSpamOutages()">🧹 Удалить лишние авто-заявки (оставить только твои 4)</button>');
+  }
+};
 
 </script>
 </body>
