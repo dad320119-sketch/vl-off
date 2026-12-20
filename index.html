@@ -71,9 +71,9 @@ const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 
 const CATS={
   cold:{n:"Холодная вода",gen:"холодной воды",ico:"💧",bg:"#03a9f4"},
+  hot:{n:"Горячая вода",gen:"горячей воды",ico:"🔥",bg:"#ff7043"},
   elec:{n:"Электричество",gen:"электричества",ico:"⚡",bg:"#7e57c2"},
-  heat:{n:"Отопление",gen:"отопления",ico:"♨️",bg:"#fbc02d"},
-  hot:{n:"Горячая вода",gen:"горячей воды",ico:"🔥",bg:"#ff7043"}
+  heat:{n:"Отопление",gen:"отопления",ico:"♨️",bg:"#fbc02d"}
 };
 const BASE_ORGS=[
   "АО ВПЭС (электрические сети)","АО ВПЭС (тепловые сети)","КГУП «Приморский водоканал»",
@@ -91,17 +91,17 @@ const BASE_ORGS=[
 ];
 const REASONS={
   cold:["Ведутся ремонтные работы на сети водоснабжения","Порыв на магистральном водоводе, ведутся сварочные работы","Аварийно-восстановительные работы на сетях ХВС"],
+  hot:["Ведутся ремонтные работы на сети водоснабжения","Перекрыт стояк водоснабжения, требуются ремонтные работы","Ремонт бойлерной установки и трубопровода ГВС"],
   elec:["Аварийное погашение на электроснабжении","Возгорание электропроводки, ведутся ремонтные работы","Аварийное отключение на трансформаторной подстанции"],
-  heat:["Порыв теплотрассы, проводится откачка воды и сварка","Планово-предупредительный ремонт на тепловом узле","Снижение параметров теплоносителя на магистрали"],
-  hot:["Ведутся ремонтные работы на сети водоснабжения","Перекрыт стояк водоснабжения, требуются ремонтные работы","Ремонт бойлерной установки и трубопровода ГВС"]
+  heat:["Порыв теплотрассы, проводится откачка воды и сварка","Планово-предупредительный ремонт на тепловом узле","Снижение параметров теплоносителя на магистрали"]
 };
 
 let houses=new Array(),outages=new Array(),reports=new Array();
 let cfg={heatOn:true,lastAutoAt:0,lastBotAt:0,lastPlanAt:0,lastCmtAt:0,customOrgs:new Array(),houseOrgs:{}};
-let myHouseId=localStorage.getItem("vl_my_house")||"H1";
-let isDev=localStorage.getItem("vl_is_dev")==="1";
+let myHouseId=localStorage.getItem("vl_my_house")||"H1",isDev=localStorage.getItem("vl_is_dev")==="1";
 let homeTab="now",chartMode="24h",curView="home",curHouseId=null,curCat=null,curReqNum=null,houseSubTab="off";
-let swState={hot:true,cold:true,elec:true,heat:true},devMultiAddrs=new Array(),addReqAddrs=new Array(),onlyThisHouseCmt=false,replyToCmt="";
+let catSubTab="addrs",allBlackoutsSort="fresh",histCatFilter="all",onlyThisHouseCmt=false,replyToCmt="";
+let swState={hot:true,cold:true,elec:true,heat:true},devMultiAddrs=new Array(),addReqAddrs=new Array();
 
 const vlNow=()=>Date.now();
 function vlFmt(ts,withDate=false){
@@ -117,17 +117,29 @@ function plur(n,a,b,c){let m10=n%10,m100=n%100;return (m10===1&&m100!==11)?a:(m1
 function houseCountWord(n){return !n?"у всех есть":(n+" "+plur(n,"дом","дома","домов"));}
 function cmpHouseNum(a,b){let na=parseInt(String(a).replace(/\D+/g,""),10)||0,nb=parseInt(String(b).replace(/\D+/g,""),10)||0;return na!==nb?(na-nb):String(a).localeCompare(String(b),"ru");}
 function allOrgs(){let res=BASE_ORGS.slice();if(Array.isArray(cfg.customOrgs))cfg.customOrgs.forEach(o=>{if(o&&!res.includes(o))res.unshift(o);});return res;}
+function uniqReqCount(arr){let s=new Set();arr.forEach(o=>s.add(o.req_num||o.id));return s.size;}
+function hoursLeftWord(h){return h<=1?"в течение часа":("ещё "+h+" "+plur(h,"час","часа","часов"));}
 function fmtEndVl(endTs){
   let e=Number(endTs||0);if(!e)return "время окончания неизвестно";
   let remH=Math.max(1,Math.ceil((e-vlNow())/3600000));
-  let tail=remH<=1?"в течение часа":("ещё "+remH+" "+plur(remH,"час","часа","часов"));
-  return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально "+tail+")</span>";
+  return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально "+hoursLeftWord(remH)+")</span>";
+}
+function fmtPlanStartsIn(stTs){
+  let diffH=Math.max(1,Math.ceil((Number(stTs||vlNow())-vlNow())/3600000));
+  if(diffH<24)return "(начнётся через "+diffH+" "+plur(diffH,"час","часа","часов")+")";
+  let days=Math.max(1,Math.ceil(diffH/24));
+  return "(начнётся через "+days+" "+plur(days,"день","дня","дней")+")";
 }
 function fmtPlanVl(o){
   let st=Number(o.started_at||vlNow()),en=Number(o.end_at||0);
   let dSt=new Date(st).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-  let days=Math.max(1,Math.ceil((st-vlNow())/86400000));
-  return "не будет "+dSt+" с "+vlFmt(st)+" по "+(en?vlFmt(en):"неизвестно")+" &nbsp;<span style='color:var(--sub)'>(начнётся через "+days+" "+plur(days,"день","дня","дней")+")</span>";
+  return "не будет "+dSt+" с "+vlFmt(st)+" по "+(en?vlFmt(en):"неизвестно")+" &nbsp;<span style='color:var(--sub)'>"+fmtPlanStartsIn(st)+"</span>";
+}
+function fmtDurRu(ms){
+  let totalM=Math.max(1,Math.round(Math.max(0,ms)/60000)),h=Math.floor(totalM/60),m=totalM%60,res=new Array();
+  if(h>0)res.push(h+" "+plur(h,"час","часа","часов"));
+  if(m>0||!h)res.push(m+" "+plur(m,"минута","минуты","минут"));
+  return res.join(" ");
 }
 function toast(t){let e=$("toast");e.textContent=t;e.style.top="14px";clearTimeout(e._t);e._t=setTimeout(()=>e.style.top="-65px",2500);}
 function closeMod(){$("mainMod").style.display="none";}
@@ -141,18 +153,27 @@ async function sb(path,method="GET",body=null){
     let txt=await r.text();return txt?JSON.parse(txt):new Array();
   }catch(e){return null;}
 }
-const activeKinds=()=>cfg.heatOn?["cold","elec","heat","hot"]:["cold","elec","hot"];
+const activeKinds=()=>cfg.heatOn?["cold","hot","elec","heat"]:["cold","hot","elec"];
 async function saveCfg(){await sb("vl_houses?id=eq.CFG_MAIN","PATCH",{district:JSON.stringify(cfg)});}
 
 async function syncAll(){
-  let [hs,os,rs]=await Promise.all([sb("vl_houses?select=*&limit=700"),sb("vl_outages?order=started_at.desc&limit=300"),sb("vl_reports?order=created_at.desc&limit=300")]);
+  let [hs,osAct,osHist,rs]=await Promise.all([
+    sb("vl_houses?select=*&limit=700"),
+    sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),
+    sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),
+    sb("vl_reports?order=created_at.desc&limit=300")
+  ]);
   if(Array.isArray(hs)){
     let cRow=hs.find(x=>x.id==="CFG_MAIN");
     if(cRow&&cRow.district){try{cfg=Object.assign(cfg,JSON.parse(cRow.district));}catch(e){}}
     let seen=new Set();
     houses=hs.filter(x=>{if(x.id==="CFG_MAIN")return false;let k=String(x.addr||"").trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true;});
   }
-  if(Array.isArray(os))outages=os;
+  if(Array.isArray(osAct)||Array.isArray(osHist)){
+    let map=new Map();
+    (osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));
+    outages=Array.from(map.values());
+  }
   if(Array.isArray(rs))reports=rs;
   await runAutomation();
   repaint();
@@ -233,8 +254,9 @@ async function runAutomation(){
   }
 
   if(changed){
-    let [os,rs]=await Promise.all([sb("vl_outages?order=started_at.desc&limit=300"),sb("vl_reports?order=created_at.desc&limit=300")]);
-    if(Array.isArray(os))outages=os;if(Array.isArray(rs))reports=rs;
+    let [osAct,osHist,rs]=await Promise.all([sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),sb("vl_reports?order=created_at.desc&limit=300")]);
+    let map=new Map();(osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));outages=Array.from(map.values());
+    if(Array.isArray(rs))reports=rs;
   }
 }
 
@@ -249,7 +271,7 @@ async function checkMassOutage(h,k){
 
 function openHome(){curView="home";repaint();}
 function openHouse(id){myHouseId=id;localStorage.setItem("vl_my_house",id);curView="house";curHouseId=id;houseSubTab="off";repaint();}
-function openCatList(k){curView="cat";curCat=k;repaint();}
+function openCatList(k){curView="cat";curCat=k;catSubTab="addrs";repaint();}
 function openReqCard(req){curView="req";curReqNum=req;repaint();}
 function openPlannedList(){curView="planned";repaint();}
 
@@ -262,9 +284,9 @@ function repaint(){
   else if(curView==="cat"&&curCat)renderCat(curCat);
   else if(curView==="req"&&curReqNum)renderReqCard(curReqNum);
   else if(curView==="planned")renderPlanned();
+  else if(curView==="allblk")renderAllBlackouts();
   else renderHome();
 }
-
 function renderHome(){
   let myH=houses.find(x=>x.id===myHouseId)||houses[0]||{id:"H1",addr:"Толстого ул. 45",district:"Ленинский район"};
   let now=vlNow(),todayStr=vlDayKey(now),curH=vlHour(now);
@@ -274,16 +296,16 @@ function renderHome(){
   let list=(homeTab==="now")?actOut:todayOut;
   let realReps=reports.filter(r=>!String(r.details||"").startsWith("CMT|"));
 
-  let h='<div class="row-sb" style="margin-bottom:14px"><button class="lnk" style="font-weight:600" onclick="openHouse(\''+myH.id+'\')">'+esc(myH.addr)+'</button><button class="lnk" style="font-size:13px" onclick="openSearch()">[ другой адрес ]</button></div>';
-  h+='<h2 style="font-size:21px;font-weight:700;margin-bottom:6px">Аварийность по жалобам</h2>';
-  h+='<div style="margin-bottom:6px"><button class="lnk" style="font-size:13px" onclick="chartMode=chartMode===\'24h\'?\'60m\':\'24h\';renderHome()">'+(chartMode==="24h"?"24 часа":"60 минут")+'</button> <span style="font-size:12px;color:var(--sub)">(Владивосток: '+vlFmt(now)+')</span></div>';
+  let h="<div class='row-sb' style='margin-bottom:14px'><button class='lnk' style='font-weight:600' onclick='openHouse(\""+myH.id+"\")'>"+esc(myH.addr)+"</button><button class='lnk' style='font-size:13px' onclick='openSearch()'>[ другой адрес ]</button></div>";
+  h+="<h2 style='font-size:21px;font-weight:700;margin-bottom:6px'>Аварийность по жалобам</h2>";
+  h+="<div style='margin-bottom:6px'><button class='lnk' style='font-size:13px' onclick='chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome()'>"+(chartMode==="24h"?"24 часа":"60 минут")+"</button> <span style='font-size:12px;color:var(--sub)'>(Владивосток: "+vlFmt(now)+")</span></div>";
 
-  h+='<div class="bars" ontouchstart="window._tx=event.touches[0].clientX" ontouchend="if(Math.abs(event.changedTouches[0].clientX-window._tx)>35){chartMode=chartMode===\'24h\'?\'60m\':\'24h\';renderHome();}">';
+  h+="<div class='bars' ontouchstart='window._tx=event.touches[0].clientX' ontouchend='if(Math.abs(event.changedTouches[0].clientX-window._tx)>35){chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome();}'>";
   if(chartMode==="24h"){
     for(let i=23;i>=0;i--){
       let hr=(curH-i+24)%24,tFrom=now-(i+1)*3600000,tTo=now-i*3600000,segs="";
-      activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+='<div class="seg" style="height:'+Math.min(18,cnt*6)+'px;background:'+CATS[k].bg+'"></div>';});
-      h+='<div class="bcol" title="'+hr+':00">'+segs+'</div>';
+      activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+="<div class='seg' style='height:"+Math.min(18,cnt*6)+"px;background:"+CATS[k].bg+"'></div>";});
+      h+="<div class='bcol' title='"+hr+":00'>"+segs+"</div>";
     }
   }else{
     for(let i=29;i>=0;i--){
@@ -295,72 +317,108 @@ function renderHome(){
   h+="</div><div style='display:flex;justify-content:center;gap:8px;padding:8px 0 4px'><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="24h"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"24h\";renderHome()'></span><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="60m"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"60m\";renderHome()'></span></div>";
 
   h+="<h2 style='font-size:21px;font-weight:700;margin:14px 0 8px'>"+(homeTab==="now"?"Сейчас в городе":"Всего за сегодня")+"</h2>";
-  activeKinds().forEach(k=>{
+  let sortedKinds=activeKinds().slice().sort((a,b)=>list.filter(o=>o.kind===b).length-list.filter(o=>o.kind===a).length);
+  sortedKinds.forEach(k=>{
     let cnt=list.filter(o=>o.kind===k).length;
     let lbl=cnt>0?("<span class='lnk' style='text-decoration:underline'>нет "+CATS[k].gen+"</span>"):("<span style='font-size:14px'>"+CATS[k].n.toLowerCase()+"</span>");
     h+="<div class='cat-row' onclick='openCatList(\""+k+"\")'><div class='cat-l'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span>"+lbl+"</div><span style='font-size:14px;color:"+(cnt?"var(--txt)":"var(--sub)")+"'>"+houseCountWord(cnt)+"</span></div>";
   });
+
+  let actReqs=uniqReqCount(actOut),planReqs=uniqReqCount(planOut);
   h+="<div class='tabs-line'><span>Сегодня:</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderHome()'>сейчас в городе</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderHome()'>общая сводка ("+todayOut.length+")</button>";
-  if(planOut.length)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planOut.length+"</button>";
+  if(actReqs>0)h+="<span>|</span><button class='lnk' onclick='curView=\"allblk\";repaint()'>отключения — "+actReqs+"</button>";
+  if(planReqs>0)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planReqs+"</button>";
   h+="</div>";
   if(isDev)h+="<button class='btn' style='margin-top:8px' onclick='curView=\"dev\";renderDev()'>🛠️ Открыть панель разработчика (Заявки и жалобы)</button>";
   $("mainView").innerHTML=h;
 }
 
 function groupByDistrictHtml(list){
-  let byD={},out="";
+  let hasActive=list.some(o=>o.status==="active"||o.status==="planned"),byD={},out="";
   list.forEach(o=>{let d=o.district||"Ленинский район";if(!byD[d])byD[d]=new Array();byD[d].push(o);});
   Object.keys(byD).sort((a,b)=>a.localeCompare(b,"ru")).forEach(d=>{
     let arr=byD[d],bySt={};
-    arr.forEach(o=>{let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;if(!bySt[st])bySt[st]=new Array();bySt[st].push({num,id:o.house_id});});
+    arr.forEach(o=>{let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;if(!bySt[st])bySt[st]=new Array();bySt[st].push({num,id:o.house_id,closed:(hasActive&&o.status==="closed")});});
     out+="<h3 style='font-size:18px;margin:14px 0 6px'>"+esc(d)+" ("+arr.length+")</h3>";
     Object.keys(bySt).sort((a,b)=>a.localeCompare(b,"ru")).forEach(st=>{
-      let links=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num)).map(x=>"<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>").join(", ");
+      let links=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num)).map(x=>x.closed?("<s style='color:var(--sub);cursor:pointer' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</s>"):("<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>")).join(", ");
       out+="<div style='font-size:14px;line-height:1.6;margin-bottom:4px'><b>"+esc(st)+"</b> &nbsp;"+links+"</div>";
     });
   });
   return out;
 }
 
+function renderBlackoutCardsHtml(list,sortMode="fresh"){
+  let byReq={};list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
+  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req].find(x=>x.status==="active"||x.status==="planned")||byReq[req][0]}));
+  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
+  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
+  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
+
+  let now=vlNow(),out="";
+  groups.forEach(({req,grp,m})=>{
+    let c=CATS[m.kind]||CATS.cold,stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
+    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
+    let durH=Math.max(1,Math.round((enTs?(enTs-stTs):(now-stTs))/3600000));
+    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
+    let hIds=new Set(grp.map(x=>x.house_id));
+    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=stTs-3600000).length;
+    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
+    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
+    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
+    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
+  });
+  return out;
+}
+function orgContactsHtml(org){
+  let s=String(org||"").toLowerCase();
+  if(s.includes("впэс")&&s.includes("электр"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)<br><span class='lnk'>+7 (423) 236-27-73</span>, <span class='lnk'>+7 (423) 236-28-73</span><br>Диспетчерская Центрального р-на: <span class='lnk'>+7 (423) 245-72-17</span><br>Диспетчерская Восточного р-на: <span class='lnk'>+7 (423) 263-91-07</span><br>Диспетчерская Северного и Океанского р-нов: <span class='lnk'>+7 (423) 236-03-87</span>, <span class='lnk'>+7 (423) 238-79-85</span><br>Диспетчерская о. Попов, о. Рейнеке: <span class='lnk'>+7 (423) 262-00-40</span></div>";
+  if(s.includes("впэс")&&s.includes("тепл"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Единая диспетчерская МУПВ «ВПЭС» (тепловые сети, круглосуточно)<br><span class='lnk'>+7 (423) 209-90-00</span>, <span class='lnk'>+7 (423) 241-18-25</span></div>";
+  if(s.includes("водоканал"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Аварийно-диспетчерская служба КГУП «Приморский водоканал» (круглосуточно)<br><span class='lnk'>+7 (423) 200-57-77</span>, <span class='lnk'>+7 (423) 245-33-04</span></div>";
+  if(s.includes("примтепло"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская КГУП «Примтеплоэнерго»<br><span class='lnk'>+7 (423) 240-72-70</span></div>";
+  if(s.includes("дрск"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Контакт-центр АО «ДРСК» (круглосуточно)<br><span class='lnk'>8 (800) 100-03-97</span></div>";
+  if(s.includes("эгершельд"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «Эгершельд-ДВ»<br><span class='lnk'>+7 (423) 249-75-15</span></div>";
+  if(s.includes("примкомсистем"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «ПримКомСистемы»<br><span class='lnk'>+7 (423) 264-25-92</span></div>";
+  return "<div style='font-size:13px;margin:4px 0 10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
+}
+
+function renderAllBlackouts(){
+  let actOut=outages.filter(o=>o.status==="active"),reqCnt=uniqReqCount(actOut);
+  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div>";
+  h+="<div class='row-sb' style='margin:6px 0 10px'><div style='display:flex;gap:8px;align-items:center'><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+actOut.length+" "+plur(actOut.length,"адрес","адреса","адресов")+"</span><span class='sub-pill'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
+  h+="<div style='font-size:12px;color:var(--sub)'>сверху: <button class='lnk "+(allBlackoutsSort==="fresh"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"fresh\";renderAllBlackouts()'>свежие</button> <button class='lnk "+(allBlackoutsSort==="big"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"big\";renderAllBlackouts()'>большие</button> <button class='lnk "+(allBlackoutsSort==="long"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"long\";renderAllBlackouts()'>долгие</button></div></div>";
+  $("mainView").innerHTML=h+(actOut.length?renderBlackoutCardsHtml(actOut,allBlackoutsSort):"<div class='box'><span style='color:var(--sub)'>Активных отключений сейчас нет</span></div>");
+}
+
 function renderCat(k){
   let c=CATS[k],todayStr=vlDayKey(vlNow());
   let list=(homeTab==="now")?outages.filter(o=>o.status==="active"&&o.kind===k):outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr&&o.kind===k);
+  let reqCnt=uniqReqCount(list);
   let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderCat(\""+k+"\")'>сегодня</button><span>|</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderCat(\""+k+"\")'>сейчас</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:10px;margin:6px 0 10px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><h3>нет "+c.gen+"</h3><span class='sub-pill'>"+list.length+"</span></div>";
-  $("mainView").innerHTML=h+(list.length?groupByDistrictHtml(list):"<div class='box'><span style='color:var(--sub)'>Отключений в этой категории нет</span></div>");
+  h+="<div style='display:flex;align-items:center;gap:10px;margin:6px 0 10px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><h3>нет "+c.gen+"</h3></div>";
+  h+="<div style='display:flex;gap:8px;margin-bottom:10px'><button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="addrs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"addrs\";renderCat(\""+k+"\")'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</button><button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="reqs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"reqs\";renderCat(\""+k+"\")'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</button></div>";
+  if(!list.length){$("mainView").innerHTML=h+"<div class='box'><span style='color:var(--sub)'>Отключений в этой категории нет</span></div>";return;}
+  $("mainView").innerHTML=h+(catSubTab==="addrs"?groupByDistrictHtml(list):renderBlackoutCardsHtml(list,"fresh"));
 }
 
 function renderPlanned(){
-  let list=outages.filter(o=>o.status==="planned");
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div><h2 style='font-size:21px;margin:6px 0 12px'>Плановые отключения ("+list.length+")</h2>";
-  if(!list.length){$("mainView").innerHTML=h+"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>";return;}
-  let byReq={};
-  list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  Object.keys(byReq).forEach(req=>{
-    let grp=byReq[req],m=grp[0],c=CATS[m.kind]||CATS.cold;
-    let d1=vlFmt(m.started_at,true),d2=Number(m.end_at||0)?vlFmt(m.end_at,true):"неизвестно";
-    let days=Number(m.end_at||0)?Math.max(1,Math.ceil((Number(m.end_at)-Number(m.started_at))/86400000)):1;
-    h+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
-    h+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+d1+" — "+d2+"</b><span style='color:var(--sub)'>"+days+" "+plur(days,"день","дня","дней")+"</span></div>";
-    h+="<div style='margin-bottom:6px'><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
-    h+="<div style='font-size:14px;line-height:1.4'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div>";
-    h+="<div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(m.org)+"</div></div>";
-  });
-  $("mainView").innerHTML=h;
+  let list=outages.filter(o=>o.status==="planned"),reqCnt=uniqReqCount(list);
+  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div><div style='display:flex;gap:8px;align-items:center;margin:6px 0 12px'><span class='sub-pill'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
+  $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,"fresh"):"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>");
 }
 
 function renderReqCard(reqNum){
   let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
-  let m=list[0],c=CATS[m.kind]||CATS.cold;
-  let norm=Math.floor(Math.max(0,vlNow()-Number(m.started_at||vlNow()))/3600000)>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
-  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div>";
-  h+="<div style='font-size:14px;margin-bottom:6px'><b>с "+vlFmt(m.started_at,true)+"</b> &nbsp; "+fmtEndVl(m.end_at)+" &nbsp; <span style='color:var(--sub)'>"+norm+"</span></div>";
-  h+="<div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>";
-  h+="<div style='font-size:13px;margin-bottom:10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
-  h+="<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
+  let m=list.find(o=>o.status==="active"||o.status==="planned")||list[0];
+  let c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned"),isClosed=(m.status==="closed");
+  let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
+  let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
+  let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
+  let timeHtml=isPlan?("<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>"):("<b>"+range+"</b> &nbsp; "+(isClosed?"<span style='color:var(--sub)'>(завершилось)</span>":(enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно"))+((Math.floor(Math.max(0,(isClosed?(enTs||vlNow()):vlNow())-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":""));
+  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div><div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div><div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+timeHtml+"</div><div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>"+orgContactsHtml(m.org)+"<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
   $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupByDistrictHtml(list);
 }
+
 function houseSpecs(hObj){
   let s=0;for(let i=0;i<hObj.id.length;i++)s=(s*31+hObj.id.charCodeAt(i))%9999;
   let mats=["кирпичные","панельные","монолитные","шлакоблочные"],yr=1972+(s%52),fl=5+(s%20),ent=1+(s%6),ar=(fl*ent*320+(s%400)).toFixed(1);
@@ -377,13 +435,103 @@ function renderHouse(id){
   top+="<div style='color:var(--sub);font-size:14px;margin:3px 0 8px'>"+esc(hObj.district)+(hObj.is_custom?" • <i>Новый квартал</i>":"")+"</div>";
 
   if(houseSubTab==="hist"){
-    let hist=outages.filter(o=>o.house_id===hObj.id&&o.status!=="planned");
-    top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:20px;margin:12px 0'>История отключений ("+hist.length+")</h2>";
-    if(!hist.length)top+="<div class='box'><span style='color:var(--sub)'>Записей в истории этого дома пока нет</span></div>";
+function renderHome(){
+  let myH=houses.find(x=>x.id===myHouseId)||houses[0]||{id:"H1",addr:"Толстого ул. 45",district:"Ленинский район"};
+  let now=vlNow(),todayStr=vlDayKey(now),curH=vlHour(now);
+  let actOut=outages.filter(o=>o.status==="active");
+  let todayOut=outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr);
+  let planOut=outages.filter(o=>o.status==="planned");
+  let list=(homeTab==="now")?actOut:todayOut;
+  let realReps=reports.filter(r=>!String(r.details||"").startsWith("CMT|"));
+
+  let h="<div class='row-sb' style='margin-bottom:14px'><button class='lnk' style='font-weight:600' onclick='openHouse(\""+myH.id+"\")'>"+esc(myH.addr)+"</button><button class='lnk' style='font-size:13px' onclick='openSearch()'>[ другой адрес ]</button></div>";
+  h+="<h2 style='font-size:21px;font-weight:700;margin-bottom:6px'>Аварийность по жалобам</h2>";
+  h+="<div style='margin-bottom:6px'><button class='lnk' style='font-size:13px' onclick='chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome()'>"+(chartMode==="24h"?"24 часа":"60 минут")+"</button> <span style='font-size:12px;color:var(--sub)'>(Владивосток: "+vlFmt(now)+")</span></div>";
+
+  h+="<div class='bars' ontouchstart='window._tx=event.touches[0].clientX' ontouchend='if(Math.abs(event.changedTouches[0].clientX-window._tx)>35){chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome();}'>";
+  if(chartMode==="24h"){
+    for(let i=23;i>=0;i--){
+      let hr=(curH-i+24)%24,tFrom=now-(i+1)*3600000,tTo=now-i*3600000,segs="";
+      activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+="<div class='seg' style='height:"+Math.min(18,cnt*6)+"px;background:"+CATS[k].bg+"'></div>";});
+      h+="<div class='bcol' title='"+hr+":00'>"+segs+"</div>";
+    }
+  }else{
+    for(let i=29;i>=0;i--){
+      let tFrom=now-(i+1)*120000,tTo=now-i*120000,segs="";
+      activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+="<div class='seg' style='height:"+Math.min(24,cnt*12)+"px;background:"+CATS[k].bg+"'></div>";});
+      h+="<div class='bcol'>"+segs+"</div>";
+    }
+  }
+  h+="</div><div style='display:flex;justify-content:center;gap:8px;padding:8px 0 4px'><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="24h"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"24h\";renderHome()'></span><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="60m"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"60m\";renderHome()'></span></div>";
+
+  h+="<h2 style='font-size:21px;font-weight:700;margin:14px 0 8px'>"+(homeTab==="now"?"Сейчас в городе":"Всего за сегодня")+"</h2>";
+  let sortedKinds=activeKinds().slice().sort((a,b)=>list.filter(o=>o.kind===b).length-list.filter(o=>o.kind===a).length);
+  sortedKinds.forEach(k=>{
+    let cnt=list.filter(o=>o.kind===k).length;
+    let lbl=cnt>0?("<span class='lnk' style='text-decoration:underline'>нет "+CATS[k].gen+"</span>"):("<span style='font-size:14px'>"+CATS[k].n.toLowerCase()+"</span>");
+    h+="<div class='cat-row' onclick='openCatList(\""+k+"\")'><div class='cat-l'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span>"+lbl+"</div><span style='font-size:14px;color:"+(cnt?"var(--txt)":"var(--sub)")+"'>"+houseCountWord(cnt)+"</span></div>";
+  });
+
+  let actReqs=uniqReqCount(actOut),planReqs=uniqReqCount(planOut);
+  h+="<div class='tabs-line'><span>Сегодня:</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderHome()'>сейчас в городе</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderHome()'>общая сводка ("+todayOut.length+")</button>";
+  if(actReqs>0)h+="<span>|</span><button class='lnk' onclick='curView=\"allblk\";repaint()'>отключения — "+actReqs+"</button>";
+  if(planReqs>0)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planReqs+"</button>";
+  h+="</div>";
+  if(isDev)h+="<button class='btn' style='margin-top:8px' onclick='curView=\"dev\";renderDev()'>🛠️ Открыть панель разработчика (Заявки и жалобы)</button>";
+  $("mainView").innerHTML=h;
+}
+
+function groupByDistrictHtml(list){
+  let hasActive=list.some(o=>o.status==="active"||o.status==="planned"),byD={},out="";
+  list.forEach(o=>{let d=o.district||"Ленинский район";if(!byD[d])byD[d]=new Array();byD[d].push(o);});
+  Object.keys(byD).sort((a,b)=>a.localeCompare(b,"ru")).forEach(d=>{
+    let arr=byD[d],bySt={};
+    arr.forEach(o=>{let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;if(!bySt[st])bySt[st]=new Array();bySt[st].push({num,id:o.house_id,closed:(hasActive&&o.status==="closed")});});
+    out+="<h3 style='font-size:18px;margin:14px 0 6px'>"+esc(d)+" ("+arr.length+")</h3>";
+    Object.keys(bySt).sort((a,b)=>a.localeCompare(b,"ru")).forEach(st=>{
+      let links=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num)).map(x=>x.closed?("<s style='color:var(--sub);cursor:pointer' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</s>"):("<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>")).join(", ");
+      out+="<div style='font-size:14px;line-height:1.6;margin-bottom:4px'><b>"+esc(st)+"</b> &nbsp;"+links+"</div>";
+    });
+  });
+  return out;
+}
+
+function renderBlackoutCardsHtml(list,sortMode="fresh"){
+  let byReq={};list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
+  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req].find(x=>x.status==="active"||x.status==="planned")||byReq[req][0]}));
+  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
+  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
+  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
+
+  let now=vlNow(),out="";
+  groups.forEach(({req,grp,m})=>{
+    let c=CATS[m.kind]||CATS.cold,stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
+    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
+    let durH=Math.max(1,Math.round((enTs?(enTs-stTs):(now-stTs))/3600000));
+    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
+    let hIds=new Set(grp.map(x=>x.house_id));
+    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=stTs-3600000).length;
+    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
+    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
+    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
+    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
+  });
+  return out;
+}
+    let fTabs=[["all","Все отключения"],["hot","Горячая вода"],["cold","Холодная вода"],["elec","Электричество"],["heat","Отопление"]];
+    top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:21px;font-weight:700;margin:14px 0 10px'>История отключений</h2>";
+    top+="<div class='tabs-line' style='padding-top:0;gap:12px'>"+fTabs.map(t=>"<button class='lnk "+(histCatFilter===t[0]?"tab-a":"")+"' onclick='histCatFilter=\""+t[0]+"\";renderHouse(\""+hObj.id+"\")'>"+t[1]+"</button>").join("")+"</div>";
+    let hist=outages.filter(o=>o.house_id===hObj.id&&o.status!=="planned"&&(histCatFilter==="all"||o.kind===histCatFilter));
+    if(!hist.length){$("mainView").innerHTML=top+"<div class='box'><span style='color:var(--sub)'>Записей пока нет</span></div>";return;}
     hist.forEach(o=>{
-      let c=CATS[o.kind]||CATS.cold,endTs=Number(o.end_at||0)||(o.status==="closed"?(Number(o.started_at)+3600000):0);
-      let durH=Math.max(1,Math.round(((endTs||now)-Number(o.started_at))/3600000));
-      top+="<div style='padding:12px 0;border-bottom:1px solid var(--brd)'><div class='row-sb'><b>"+c.n+"</b><span style='font-size:12px;color:var(--sub)'>"+durH+" ч.</span></div><div style='font-size:13px;font-weight:600;margin:3px 0'>"+vlFmt(o.started_at,true)+" — "+(endTs?vlFmt(endTs,true):"идёт сейчас")+"</div><div style='height:4px;border-radius:3px;background:#ff7043;margin:6px 0'></div><div style='font-size:13px'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub)'>"+esc(o.org)+"</div></div>";
+      let c=CATS[o.kind]||CATS.cold,isAct=(o.status==="active"),stTs=Number(o.started_at||now),endTs=isAct?0:(Number(o.end_at||0)||(stTs+3600000));
+      let grp=outages.filter(x=>x.req_num&&x.req_num===o.req_num),maxReqEnd=grp.reduce((mx,x)=>Math.max(mx,Number(x.end_at||0)),endTs||now);
+      let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
+      let dateStr=isAct?("с "+dSt+" "+vlFmt(stTs)):(vlDayKey(stTs)===vlDayKey(endTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(endTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(endTs,true)));
+      let factMs=isAct?(now-stTs):Math.max(60000,endTs-stTs),planMs=Math.max(factMs,maxReqEnd-stTs),pct=isAct?85:Math.min(100,Math.max(12,Math.round((factMs/planMs)*100)));
+      top+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:8px;margin-bottom:6px'><b style='font-size:15px'>"+c.n+"</b>"+(isAct?"<span style='background:#f1f3f4;color:var(--sub);font-size:11px;padding:2px 7px;border-radius:4px'>Не закончено</span>":"")+"</div><div class='row-sb' style='align-items:flex-start;margin-bottom:10px'><b style='font-size:14px'>"+dateStr+"</b>"+(!isAct?("<div style='text-align:right;line-height:1.25'><b style='font-size:14px'>"+fmtDurRu(factMs)+"</b>"+(planMs-factMs>=120000?"<div style='font-size:11px;color:var(--sub)'>из "+fmtDurRu(planMs)+"</div>":"")+"</div>"):"")+"</div>";
+      top+="<div style='position:relative;height:6px;background:#e0e4e8;border-radius:4px;margin:8px 0 12px'><span style='position:absolute;left:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #ff7043'></span><div style='position:absolute;left:0;top:0;height:6px;width:"+pct+"%;background:#ff7043;border-radius:4px'></div><span style='position:absolute;left:calc("+pct+"% - 5px);top:-2px;width:10px;height:10px;border-radius:50%;background:#ff7043'></span><span style='position:absolute;right:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #cfd8dc'></span></div>";
+      top+="<div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(o.org)+"</div></div>";
     });
     $("mainView").innerHTML=top;return;
   }
@@ -396,7 +544,6 @@ function renderHouse(id){
     [["Центральное отопление",cfg.heatOn?"подключено":"отключено на лето"],["Горячее водоснабжение","подключено"],["Холодное водоснабжение","подключено"]].forEach(r=>top+="<div class='row-sb' style='padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:14px'><span style='color:var(--sub)'>"+r[0]+"</span><b>"+esc(r[1])+"</b></div>");
     $("mainView").innerHTML=top;return;
   }
-
   top+="<div style='display:flex;align-items:center;gap:10px;margin-bottom:4px'><span class='ico-c' style='background:#1565c0;font-weight:900'>+</span><button class='lnk' onclick='toggleSub(\""+hObj.id+"\")'>"+(subbed?"Вы подписаны на уведомления":"Подписаться на уведомления об отключении воды и света")+"</button></div><div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div>";
   let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active"),hPlan=outages.filter(o=>o.house_id===hObj.id&&o.status==="planned");
   let hClosedToday=outages.filter(o=>o.house_id===hObj.id&&o.status==="closed"&&vlDayKey(o.started_at)===todayStr);
@@ -411,15 +558,15 @@ function renderHouse(id){
 
     cards+="<div style='padding:12px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:6px'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span><b style='font-size:16px'>"+CATS[k].n+"</b></div>";
     if(o){
-      let norm=Math.floor(Math.max(0,now-Number(o.started_at||now))/3600000)>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
-      let endLine=Number(o.end_at||0)?fmtEndVl(o.end_at):("время окончания неизвестно &nbsp;<span style='color:var(--sub);font-weight:400'>"+norm+"</span>");
-      cards+="<div class='st-red'>"+endLine+"</div><div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(o.org)+"</div>";
+      let over4=Math.floor(Math.max(0,now-Number(o.started_at||now))/3600000)>=4;
+      let base=Number(o.end_at||0)?fmtEndVl(o.end_at):"время окончания неизвестно";
+      cards+="<div class='st-red'>"+base+(over4?"<br><span style='color:var(--bad);font-weight:400'>(превышен норматив в 4 часа)</span>":"")+"</div><div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(o.org)+"</div>";
     }
     if(pl)cards+="<div style='font-size:14px;margin:"+(o?"8px":"0")+" 0 3px'>"+fmtPlanVl(pl)+"</div><div style='font-size:14px;line-height:1.4'>"+esc(pl.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(pl.req_num)+"\")'>"+esc(pl.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(pl.org)+"</div>";
     if(!o&&!pl){
       if(kr.length){
         let mins=Math.max(1,Math.floor((now-Number(kr[0].created_at||now))/60000));
-        if(mins>=60)cards+="<div style='font-size:14px;color:var(--sub);margin-bottom:4px'>"+kr.length+" "+plur(kr.length,"жалоба","жалобы","жалоб")+", что не было сегодня</div>";
+        if(mins>=60)cards+="<div style='font-size:14px;margin-bottom:4px'><b>"+kr.length+" "+plur(kr.length,"сообщение","сообщения","сообщений")+", что не было сегодня</b> <span style='color:var(--sub)'>("+agoTxt(kr[0].created_at)+")</span></div>";
         else{
           cards+="<div style='font-size:14px;margin-bottom:4px'><b>"+kr.length+" "+plur(kr.length,"сообщение","сообщения","сообщений")+", что нет</b> <span style='color:var(--sub)'>("+agoTxt(kr[0].created_at)+")</span></div>";
           if(mins>=6&&mins<=10)cards+="<div style='font-size:13px;color:#e65100;line-height:1.4;margin-bottom:6px'>Не удалось дозвониться до обслуживающей организации, повторная попытка через 5 минут</div>";
@@ -486,487 +633,9 @@ function renderDev(){
   h+="<div class='box'><h4 style='margin-bottom:8px'>➕ Добавить дом / 🏢 Добавить УК</h4><input id='newHA' placeholder='Новый адрес...'><select id='newHD'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><button class='btn btn-g' style='margin-bottom:8px' onclick='addHouseOnly()'>Добавить адрес</button><input id='newOrg' placeholder='Новая УК или организация...'><button class='btn btn-g' onclick='addOrgOnly()'>Добавить УК в облако</button></div>";
   h+="<div class='box'><h4 style='margin-bottom:8px'>📩 Жалобы ("+reps.length+")</h4>"+(reps.slice(0,20).map(r=>"<div style='padding:7px 0;border-bottom:1px solid var(--brd);font-size:13px'><b>"+esc(r.addr)+"</b> • "+(CATS[r.kind]?.n||r.kind)+" ("+agoTxt(r.created_at)+")<div style='color:var(--sub);font-size:12px'>"+esc(r.details)+"</div><div style='display:flex;gap:6px;margin-top:4px'><button class='btn' style='padding:5px;font-size:12px' onclick='openAppMod(\""+r.id+"\")'>✅ Открыть</button><button class='btn btn-g' style='padding:5px;font-size:12px' onclick='sb(\"vl_reports?id=eq."+r.id+"\",\"PATCH\",{status:\"rejected\"}).then(syncAll)'>Отклонить</button></div></div>").join("")||"<div style='color:var(--sub);font-size:13px'>Нет новых жалоб</div>")+"</div>";
   let byReq={};actAndPlan.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  h+="<div class='box'><h4 style='margin-bottom:8px'>⚡ Заявки ("+Object.keys(byReq).length+")</h4>"+Object.keys(byReq).map(req=>{let grp=byReq[req],m=grp[0],c=CATS[m.kind]||CATS.cold;return "<div style='padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px'><b>"+c.ico+" "+c.n+" ("+esc(req)+")</b>"+(m.status==="planned"?" [ПЛАН]":"")+"<div style='color:var(--sub);font-size:12px'>"+esc(m.reason)+" • "+esc(m.org)+"</div><div style='margin:4px 0'>"+grp.map(o=>"<span class='sub-pill'>"+esc(o.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='closeOutage(\""+o.id+"\")'>×</b></span> ").join("")+"</div><button class='btn btn-d' style='padding:5px;font-size:12px' onclick='closeWholeReq(\""+esc(req)+"\")'>🔒 Закрыть заявку</button></div>";}).join("")+"</div>";
+  h+="<div class='box'><h4 style='margin-bottom:8px'>⚡ Заявки ("+Object.keys(byReq).length+" / "+actAndPlan.length+" домов)</h4>"+Object.keys(byReq).map(req=>{let grp=byReq[req].slice().sort((a,b)=>{let sa=String(a.addr||"").split(" ").slice(0,-1).join(" "),sb=String(b.addr||"").split(" ").slice(0,-1).join(" ");return sa!==sb?sa.localeCompare(sb,"ru"):cmpHouseNum(String(a.addr||"").split(" ").pop(),String(b.addr||"").split(" ").pop());}),m=grp[0],c=CATS[m.kind]||CATS.cold;return "<div style='padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px'><div class='row-sb'><b>"+c.ico+" "+c.n+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</b>"+(m.status==="planned"?"<span class='sub-pill' style='margin:0'>ПЛАН</span>":"")+"</div><div style='color:var(--sub);font-size:12px'>"+esc(m.reason)+" • "+esc(m.org)+"</div><div style='margin:4px 0'>"+grp.map(o=>"<span class='sub-pill'>"+esc(o.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='closeOutage(\""+o.id+"\")'>×</b></span> ").join("")+"</div><div style='display:flex;gap:4px;margin-top:4px;flex-wrap:wrap'><button class='btn' style='flex:1;padding:5px;font-size:11px' onclick='openAddToReqMod(\""+esc(req)+"\")'>➕ Дома</button><button class='btn btn-g' style='flex:1;padding:5px;font-size:11px' onclick='openExtendReqMod(\""+esc(req)+"\")'>⏰ Время</button><button class='btn btn-g' style='flex:1;padding:5px;font-size:11px' onclick='openEditReqMod(\""+esc(req)+"\")'>✏️ Изменить</button><button class='btn btn-d' style='width:100%;padding:5px;font-size:11px;margin-top:3px' onclick='closeWholeReq(\""+esc(req)+"\")'>🔒 Закрыть всю заявку</button></div></div>";}).join("")+"</div>";
   $("mainView").innerHTML=h;
 }
-
-async function createOutage(){let a=$("devAddr").value.trim()||$("devSelH").value.trim(),d=$("devDist").value,list=devMultiAddrs.slice();if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});if(!list.length)return toast("Выберите или впишите адрес!");let md=$("devMode").value,k=$("devKind").value,org=$("devOrg").value,rsn=$("devReason").value.trim()||REASONS[k][0],stAt=readDateSel("st",$("stT").value),enAt=$("devUnk").checked?0:readDateSel("en",$("enT").value),req="№"+(171000+Math.floor(Math.random()*9000));for(let i=0;i<list.length;i++){let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});}devMultiAddrs=new Array();toast("✅ Заявка "+req+" ("+vlFmt(stAt,true)+") создана!");await syncAll();renderDev();}
-async function manageHouse(m){let a=($("mgInp").value||$("mgSel").value||"").trim(),d=$("mgDist").value;if(!a)return toast("Укажите адрес!");if(m==="del"){await sb("vl_houses?addr=ilike."+encodeURIComponent(a),"DELETE");await sb("vl_outages?addr=ilike."+encodeURIComponent(a),"DELETE");toast("🗑️ Дом удалён!");}else{await sb("vl_houses?addr=ilike."+encodeURIComponent(a),"PATCH",{district:d});await sb("vl_outages?addr=ilike."+encodeURIComponent(a),"PATCH",{district:d});toast("✅ Район изменён!");}await syncAll();renderDev();}
-async function addHouseOnly(){let a=$("newHA").value.trim(),d=$("newHD").value;if(!a)return toast("Введите адрес!");await sb("vl_houses","POST",{id:"HC_"+vlNow(),addr:a,district:d,subs:65,is_custom:true});toast("✅ Дом добавлен!");await syncAll();renderDev();}
-async function addOrgOnly(){let v=$("newOrg").value.trim();if(!v)return toast("Введите название!");if(!Array.isArray(cfg.customOrgs))cfg.customOrgs=new Array();cfg.customOrgs.unshift(v);await saveCfg();toast("✅ УК сохранена!");renderDev();}
-function openAppMod(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'>"+esc(o)+"</option>").join("")+"<option value='—'>—</option>";openMod("<h3>🚨 Оформление заявки</h3><p style='font-size:13px;margin:4px 0 8px'><b>"+esc(r.addr)+"</b></p><select id='apOrg'>"+orgOpts+"</select><input id='apRsn' value='"+esc(REASONS[r.kind][0])+"'>"+dateSelHtml("ap",vlNow())+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0'><input id='apU' type='checkbox' style='width:auto;margin:0'> Время неизвестно</label><button class='btn' onclick='confApp(\""+rid+"\")'>Открыть</button>");}
-async function confApp(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let hObj=houses.find(x=>x.id===r.house_id)||{id:r.house_id,addr:r.addr,district:"Ленинский район"},enAt=$("apU").checked?0:readDateSel("ap",$("apT").value),now=vlNow();await sb("vl_outages","POST",{id:"O_"+now,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:r.kind,reason:$("apRsn").value.trim()||REASONS[r.kind][0],org:$("apOrg").value,req_num:"№"+(171000+Math.floor(Math.random()*9000)),status:"active",started_at:now,end_at:enAt,is_mass:false});await sb("vl_reports?id=eq."+encodeURIComponent(rid),"PATCH",{status:"approved"});closeMod();toast("✅ Открыто!");await syncAll();renderDev();}
-async function closeOutage(id){let now=vlNow(),o=outages.find(x=>x.id===id),p={status:"closed"};if(!o||!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(id),"PATCH",p);toast("🔒 Закрыто!");await syncAll();if(curView==="dev")renderDev();}
-async function closeWholeReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned")),now=vlNow();for(let o of grp){let p={status:"closed"};if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);}toast("🔒 Заявка "+req+" закрыта!");await syncAll();renderDev();}
-window.addEventListener("load",()=>{syncAll();setInterval(syncAll,4000);});
-  // === ДОБАВЛЕНИЕ ДОМОВ В ЗАЯВКУ, ПРОДЛЕНИЕ ВРЕМЕНИ ЗАЯВКИ И СОРТИРОВКА В ПАНЕЛИ ===
-const _origRenderDevExt=renderDev;
-renderDev=function(){
-  _origRenderDevExt();
-  let actAndPlan=outages.filter(o=>o.status==="active"||o.status==="planned");
-  let boxes=$("mainView").querySelectorAll(".box");
-  let targetBox=boxes[boxes.length-1];
-  if(!targetBox)return;
-
-  let byReq={};
-  actAndPlan.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  let reqKeys=Object.keys(byReq);
-  let html="<h4 style='margin-bottom:8px'>⚡ Заявки ("+reqKeys.length+" / "+actAndPlan.length+" домов)</h4>";
-  if(!reqKeys.length)html+="<div style='color:var(--sub);font-size:13px'>Активных и плановых заявок нет</div>";
-
-  reqKeys.forEach(req=>{
-    let grp=byReq[req].slice().sort((a,b)=>{
-      let sa=String(a.addr||"").split(" ").slice(0,-1).join(" "),sb=String(b.addr||"").split(" ").slice(0,-1).join(" ");
-      return sa!==sb?sa.localeCompare(sb,"ru"):cmpHouseNum(String(a.addr||"").split(" ").pop(),String(b.addr||"").split(" ").pop());
-    });
-    let m=grp[0],c=CATS[m.kind]||CATS.cold;
-    html+="<div style='padding:9px 0;border-bottom:1px solid var(--brd);font-size:13px'>";
-    html+="<div class='row-sb'><b>"+c.ico+" "+c.n+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</b>"+(m.status==="planned"?"<span class='sub-pill' style='margin:0'>ПЛАН</span>":"")+"</div>";
-    html+="<div style='color:var(--sub);font-size:12px;margin:2px 0'>"+esc(m.reason)+" • "+esc(m.org)+"</div>";
-    html+="<div style='font-size:12px;color:var(--link);margin:2px 0'>"+fmtEndVl(m.end_at)+"</div>";
-    html+="<div style='margin:5px 0'>"+grp.map(o=>"<span class='sub-pill' style='margin:2px 4px 2px 0'>"+esc(o.addr)+" <b style='color:var(--bad);cursor:pointer;padding-left:3px' onclick='closeOutage(\""+o.id+"\")'>×</b></span>").join("")+"</div>";
-    html+="<div style='display:flex;gap:5px;margin-top:6px;flex-wrap:wrap'><button class='btn' style='flex:1;padding:6px;font-size:12px' onclick='openAddToReqMod(\""+esc(req)+"\")'>➕ Добавить дома</button><button class='btn btn-g' style='flex:1;padding:6px;font-size:12px' onclick='openExtendReqMod(\""+esc(req)+"\")'>⏰ Продлить</button><button class='btn btn-d' style='width:100%;padding:6px;font-size:12px;margin-top:4px' onclick='closeWholeReq(\""+esc(req)+"\")'>🔒 Закрыть всю заявку</button></div></div>";
-  });
-  targetBox.innerHTML=html;
-};
-
-function openAddToReqMod(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  addReqAddrs=new Array();
-  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
-  let hOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"'>"+esc(x.addr)+" ("+esc(x.district)+")</option>").join("");
-  let h="<h3>➕ Добавить дома в "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Уже в заявке: "+grp.map(x=>esc(x.addr)).join(", ")+"</p>";
-  h+="<select onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"addReqInp\").value=o.value;$(\"addReqDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select>";
-  h+="<input id='addReqInp' placeholder='Или впишите адрес вручную...'><select id='addReqDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select>";
-  h+="<button class='btn btn-g' style='padding:7px;font-size:13px;margin-bottom:6px' onclick='let a=$(\"addReqInp\").value.trim(),d=$(\"addReqDist\").value;if(a){addReqAddrs.push({addr:a,dist:d});$(\"addReqInp\").value=\"\";$(\"addReqTags\").innerHTML=addReqAddrs.map(x=>\"<span class=sub-pill>\"+esc(x.addr)+\"</span> \").join(\"\");}'>+ В список добавления</button><div id='addReqTags' style='margin-bottom:8px'></div>";
-  h+="<button class='btn' style='margin-bottom:6px' onclick='saveAddToReq(\""+esc(req)+"\")'>Сохранить в заявку</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
-  openMod(h);
-}
-async function saveAddToReq(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район",list=addReqAddrs.slice();
-  if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});
-  if(!list.length)return toast("Добавьте хотя бы 1 дом!");
-  let m=grp[0],now=vlNow();
-  for(let i=0;i<list.length;i++){
-    if(grp.some(g=>g.addr.toLowerCase()===list[i].addr.toLowerCase()))continue;
-    let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());
-    if(!hObj){hObj={id:"HC_"+(now+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}
-    await sb("vl_outages","POST",{id:"O_"+(now+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true});
-  }
-  addReqAddrs=new Array();closeMod();toast("✅ Дома добавлены в "+req+"!");await syncAll();renderDev();
-}
-
-function openExtendReqMod(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  let curEnd=Number(grp[0].end_at||0)||vlNow();
-  let h="<h3>⏰ Продлить заявку "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Укажите новую дату и время окончания ("+grp.length+" дом.):</p>";
-  h+=dateSelHtml("ext",curEnd)+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0 10px'><input id='extUnk' type='checkbox' style='width:auto;margin:0'> Время окончания неизвестно</label>";
-  h+="<button class='btn' style='margin-bottom:6px' onclick='saveExtendReq(\""+esc(req)+"\")'>Применить новое время</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
-  openMod(h);
-}
-async function saveExtendReq(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  let newEnd=$("extUnk")?.checked?0:readDateSel("ext",$("extT")?.value);
-  for(let o of grp)await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{end_at:newEnd});
-  closeMod();toast("⏰ Время заявки "+req+" обновлено!");await syncAll();renderDev();
-}
-// === ЗАГРУЗКА ВСЕХ АКТИВНЫХ ЗАЯВОК (ДАЖЕ ЗА 9 НОЯБРЯ) + СОРТИРОВКА КАТЕГОРИЙ НАВЕРХУ ===
-syncAll=async function(){
-  let [hs,osAct,osHist,rs]=await Promise.all([
-    sb("vl_houses?select=*&limit=700"),
-    sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),
-    sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),
-    sb("vl_reports?order=created_at.desc&limit=300")
-  ]);
-  if(Array.isArray(hs)){
-    let cRow=hs.find(x=>x.id==="CFG_MAIN");
-    if(cRow&&cRow.district){try{cfg=Object.assign(cfg,JSON.parse(cRow.district));}catch(e){}}
-    let seen=new Set();
-    houses=hs.filter(x=>{if(x.id==="CFG_MAIN")return false;let k=String(x.addr||"").trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true;});
-  }
-  if(Array.isArray(osAct)||Array.isArray(osHist)){
-    let map=new Map();
-    (osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));
-    outages=Array.from(map.values());
-  }
-  if(Array.isArray(rs))reports=rs;
-  await runAutomation();
-  repaint();
-};
-
-const _origRenderHomeSort=renderHome;
-renderHome=function(){
-  _origRenderHomeSort();
-  let rows=Array.from($("mainView").querySelectorAll(".cat-row"));
-  if(rows.length<2)return;
-  let parent=rows[0].parentNode,anchor=rows[rows.length-1].nextSibling;
-  rows.sort((a,b)=>{
-    let ca=a.textContent.includes("у всех есть")?0:(parseInt(a.textContent.replace(/\D+/g,""),10)||1);
-    let cb=b.textContent.includes("у всех есть")?0:(parseInt(b.textContent.replace(/\D+/g,""),10)||1);
-    return cb-ca;
-  });
-  rows.forEach(r=>parent.insertBefore(r,anchor));
-};
-// === ИСТОРИЯ ОТКЛЮЧЕНИЙ VL.RU: ФИЛЬТРЫ, БЕЙДЖ «НЕ ЗАКОНЧЕНО» И ОРАНЖЕВЫЙ ТАЙМЛАЙН ===
-let histCatFilter="all";
-
-function fmtDurRu(ms){
-  let totalM=Math.max(1,Math.round(Math.max(0,ms)/60000));
-  let h=Math.floor(totalM/60),m=totalM%60;
-  let res=[];
-  if(h>0)res.push(h+" "+plur(h,"час","часа","часов"));
-  if(m>0||!h)res.push(m+" "+plur(m,"минута","минуты","минут"));
-  return res.join(" ");
-}
-
-const _origRenderHouseHist=renderHouse;
-renderHouse=function(id){
-  if(houseSubTab!=="hist"){_origRenderHouseHist(id);return;}
-  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
-  let now=vlNow(),subbed=localStorage.getItem("vl_sub_"+hObj.id)==="1";
-
-  let top="<div class='row-sb' style='margin-bottom:6px'><button class='lnk' onclick='openHome()'>← На главную</button><button class='lnk' onclick='houseSubTab=\"off\";renderHouse(\""+hObj.id+"\")'>← К отключениям дома</button></div>";
-  top+="<h1 style='font-size:24px;font-weight:700;margin-top:6px;position:relative'><span style='cursor:pointer;padding-right:6px' onclick='let m=$(\"vlHM\");m.style.display=m.style.display===\"block\"?\"none\":\"block\"'>≡</span>"+esc(hObj.addr)+"<div id='vlHM' class='hmenu'><div onclick='houseSubTab=\"off\";renderHouse(\""+hObj.id+"\")'>Отключения</div><div class='act' onclick='houseSubTab=\"hist\";renderHouse(\""+hObj.id+"\")'>История отключений</div><div onclick='houseSubTab=\"info\";renderHouse(\""+hObj.id+"\")'>Информация о доме</div></div></h1>";
-  top+="<div style='color:var(--sub);font-size:14px;margin:3px 0 8px'>"+esc(hObj.district)+"</div>";
-  top+="<div style='display:flex;align-items:center;gap:10px;margin-bottom:4px'><span class='ico-c' style='background:#1565c0;font-weight:900'>+</span><button class='lnk' onclick='toggleSub(\""+hObj.id+"\")'>"+(subbed?"Вы подписаны на уведомления":"Подписаться на уведомления об отключении воды и света")+"</button></div>";
-  top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div>";
-  top+="<h2 style='font-size:21px;font-weight:700;margin:14px 0 10px'>История отключений</h2>";
-
-  let fTabs=[["all","Все отключения"],["hot","Горячая вода"],["cold","Холодная вода"],["elec","Электричество"],["heat","Отопление"]];
-  top+="<div class='tabs-line' style='padding-top:0;gap:12px'>"+fTabs.map(t=>"<button class='lnk "+(histCatFilter===t[0]?"tab-a":"")+"' onclick='histCatFilter=\""+t[0]+"\";renderHouse(\""+hObj.id+"\")'>"+t[1]+"</button>").join("")+"</div>";
-
-  let hist=outages.filter(o=>o.house_id===hObj.id&&o.status!=="planned"&&(histCatFilter==="all"||o.kind===histCatFilter));
-  if(!hist.length){
-    $("mainView").innerHTML=top+"<div class='box'><span style='color:var(--sub)'>Записей по выбранному фильтру пока нет</span></div>";
-    return;
-  }
-
-  hist.forEach(o=>{
-    let c=CATS[o.kind]||CATS.cold,isAct=(o.status==="active");
-    let stTs=Number(o.started_at||now);
-    let endTs=isAct?0:(Number(o.end_at||0)||(stTs+3600000));
-    let grp=outages.filter(x=>x.req_num&&x.req_num===o.req_num);
-    let maxReqEnd=grp.reduce((mx,x)=>Math.max(mx,Number(x.end_at||0)),endTs||now);
-
-    let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-    let dateStr=isAct?("с "+dSt+" "+vlFmt(stTs)):(vlDayKey(stTs)===vlDayKey(endTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(endTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(endTs,true)));
-
-    let factMs=isAct?(now-stTs):Math.max(60000,endTs-stTs);
-    let planMs=Math.max(factMs,maxReqEnd-stTs);
-    let pct=isAct?85:Math.min(100,Math.max(12,Math.round((factMs/planMs)*100)));
-    let showPlanSub=(!isAct&&planMs-factMs>=120000);
-
-    top+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'>";
-    top+="<div style='display:flex;align-items:center;gap:8px;margin-bottom:6px'><b style='font-size:15px'>"+c.n+"</b>"+(isAct?"<span style='background:#f1f3f4;color:var(--sub);font-size:11px;padding:2px 7px;border-radius:4px'>Не закончено</span>":"")+"</div>";
-    top+="<div class='row-sb' style='align-items:flex-start;margin-bottom:10px'><b style='font-size:14px'>"+dateStr+"</b>";
-    if(!isAct){
-      top+="<div style='text-align:right;line-height:1.25'><b style='font-size:14px'>"+fmtDurRu(factMs)+"</b>"+(showPlanSub?"<div style='font-size:11px;color:var(--sub)'>из "+fmtDurRu(planMs)+"</div>":"")+"</div>";
-    }
-    top+="</div>";
-
-    top+="<div style='position:relative;height:6px;background:#e0e4e8;border-radius:4px;margin:8px 0 12px'>";
-    top+="<span style='position:absolute;left:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #ff7043'></span>";
-    top+="<div style='position:absolute;left:0;top:0;height:6px;width:"+pct+"%;background:#ff7043;border-radius:4px'></div>";
-    top+="<span style='position:absolute;left:calc("+pct+"% - 5px);top:-2px;width:10px;height:10px;border-radius:50%;background:#ff7043'></span>";
-    top+="<span style='position:absolute;right:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #cfd8dc'></span></div>";
-
-    top+="<div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div>";
-    top+="<div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(o.org)+"</div></div>";
-  });
-
-  $("mainView").innerHTML=top;
-};
-// === УНИКАЛЬНЫЕ ЗАЯВКИ В СВОДКЕ, ВКЛАДКИ «АДРЕСА / ОТКЛЮЧЕНИЯ» И СОРТИРОВКА СВЕЖИЕ/БОЛЬШИЕ/ДОЛГИЕ ===
-let catSubTab="addrs",allBlackoutsSort="fresh";
-
-function uniqReqCount(arr){
-  let s=new Set();
-  arr.forEach(o=>s.add(o.req_num||o.id));
-  return s.size;
-}
-
-function renderBlackoutCardsHtml(list,sortMode="fresh"){
-  let byReq={};
-  list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req][0]}));
-
-  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
-  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
-  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
-
-  let now=vlNow(),out="";
-  groups.forEach(({req,grp,m})=>{
-    let c=CATS[m.kind]||CATS.cold;
-    let stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
-    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
-
-    let durMs=enTs?(enTs-stTs):(now-stTs);
-    let durH=Math.max(1,Math.round(durMs/3600000));
-    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
-
-    let hIds=new Set(grp.map(x=>x.house_id));
-    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=stTs-3600000).length;
-
-    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'>";
-    out+="<div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
-    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
-    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
-    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div>";
-    out+="<div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
-  });
-  return out;
-}
-
-const _origRenderHomeTabs=renderHome;
-renderHome=function(){
-  _origRenderHomeTabs();
-  let actOut=outages.filter(o=>o.status==="active");
-  let planOut=outages.filter(o=>o.status==="planned");
-  let actReqs=uniqReqCount(actOut),planReqs=uniqReqCount(planOut);
-  let tLine=$("mainView").querySelector(".tabs-line");
-  if(!tLine)return;
-
-  let todayOut=outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===vlDayKey(vlNow()));
-  let h="<span>Сегодня:</span>";
-  h+="<button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderHome()'>сейчас в городе</button><span>|</span>";
-  h+="<button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderHome()'>общая сводка ("+todayOut.length+")</button>";
-  if(actReqs>0)h+="<span>|</span><button class='lnk' onclick='curView=\"allblk\";repaint()'>отключения — "+actReqs+"</button>";
-  if(planReqs>0)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planReqs+"</button>";
-  tLine.innerHTML=h;
-};
-
-const _origRepaintAllBlk=repaint;
-repaint=function(){
-  let ae=document.activeElement;
-  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
-  if(curView==="dev")return;
-  if(curView==="allblk"){renderAllBlackouts();return;}
-  _origRepaintAllBlk();
-};
-
-function renderAllBlackouts(){
-  let actOut=outages.filter(o=>o.status==="active");
-  let reqCnt=uniqReqCount(actOut);
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div>";
-  h+="<div class='row-sb' style='margin:6px 0 10px'><div style='display:flex;gap:8px;align-items:center'><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+actOut.length+" "+plur(actOut.length,"адрес","адреса","адресов")+"</span><span class='sub-pill'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
-  h+="<div style='font-size:12px;color:var(--sub)'>сверху: <button class='lnk "+(allBlackoutsSort==="fresh"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"fresh\";renderAllBlackouts()'>свежие</button> <button class='lnk "+(allBlackoutsSort==="big"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"big\";renderAllBlackouts()'>большие</button> <button class='lnk "+(allBlackoutsSort==="long"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"long\";renderAllBlackouts()'>долгие</button></div></div>";
-  $("mainView").innerHTML=h+(actOut.length?renderBlackoutCardsHtml(actOut,allBlackoutsSort):"<div class='box'><span style='color:var(--sub)'>Активных отключений сейчас нет</span></div>");
-}
-
-renderCat=function(k){
-  let c=CATS[k],todayStr=vlDayKey(vlNow());
-  let list=(homeTab==="now")?outages.filter(o=>o.status==="active"&&o.kind===k):outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr&&o.kind===k);
-  let reqCnt=uniqReqCount(list);
-
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderCat(\""+k+"\")'>сегодня</button><span>|</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderCat(\""+k+"\")'>сейчас</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:10px;margin:6px 0 10px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><h3>нет "+c.gen+"</h3></div>";
-  h+="<div style='display:flex;gap:8px;margin-bottom:10px'>";
-  h+="<button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="addrs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"addrs\";renderCat(\""+k+"\")'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</button>";
-  h+="<button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="reqs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"reqs\";renderCat(\""+k+"\")'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</button></div>";
-
-  if(!list.length){$("mainView").innerHTML=h+"<div class='box'><span style='color:var(--sub)'>Отключений в этой категории нет</span></div>";return;}
-  $("mainView").innerHTML=h+(catSubTab==="addrs"?groupByDistrictHtml(list):renderBlackoutCardsHtml(list,"fresh"));
-};
-
-renderPlanned=function(){
-  let list=outages.filter(o=>o.status==="planned");
-  let reqCnt=uniqReqCount(list);
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div>";
-  h+="<div style='display:flex;gap:8px;align-items:center;margin:6px 0 12px'><span class='sub-pill'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
-  $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,"fresh"):"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>");
-};
-// === ПЛАНОВЫЕ В КАРТОЧКЕ ЗАЯВКИ («НАЧНЁТСЯ ЧЕРЕЗ ...») + «ПРЕВЫШЕН НОРМАТИВ В 4 ЧАСА» ПОСЛЕ 4 ЧАСОВ ===
-function fmtPlanStartsIn(stTs){
-  let diffH=Math.max(1,Math.ceil((Number(stTs||vlNow())-vlNow())/3600000));
-  if(diffH<24)return "(начнётся через "+diffH+" "+plur(diffH,"час","часа","часов")+")";
-  let days=Math.max(1,Math.ceil(diffH/24));
-  return "(начнётся через "+days+" "+plur(days,"день","дня","дней")+")";
-}
-
-function hoursLeftWord(h){
-  if(h<=1)return "в течение часа";
-  return "ещё "+h+" "+plur(h,"час","часа","часов");
-}
-
-renderReqCard=function(reqNum){
-  let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
-  let m=list[0],c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned");
-  let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
-  let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-
-  let timeHtml="";
-  if(isPlan){
-    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
-    timeHtml="<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>";
-  }else{
-    let over4=(Math.floor(Math.max(0,vlNow()-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":"";
-    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
-    let tail=enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно";
-    timeHtml="<b>"+range+"</b> &nbsp; "+tail+over4;
-  }
-
-  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div>";
-  h+="<div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+timeHtml+"</div>";
-  h+="<div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>";
-  h+="<div style='font-size:13px;margin-bottom:10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
-  h+="<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
-  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupByDistrictHtml(list);
-};
-
-const _origRenderHouseNorm4=renderHouse;
-renderHouse=function(id){
-  _origRenderHouseNorm4(id);
-  if(houseSubTab!=="off")return;
-  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
-  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
-  $("mainView").querySelectorAll(".st-red").forEach((el,idx)=>{
-    let o=hAct[idx];if(!o)return;
-    let over4=Math.floor(Math.max(0,vlNow()-Number(o.started_at||vlNow()))/3600000)>=4;
-    let base=Number(o.end_at||0)?fmtEndVl(o.end_at):"время окончания неизвестно";
-    el.innerHTML=base+(over4?"<br><span style='color:var(--bad);font-weight:400'>(превышен норматив в 4 часа)</span>":"");
-  });
-};
-// === ПОРЯДОК УСЛУГ VL.RU, СТАТУС «(ЗАВЕРШИЛОСЬ)», ЗАЧЁРКНУТЫЕ ДОМА И РЕДАКТИРОВАНИЕ ЗАЯВКИ ===
-activeKinds=()=>cfg.heatOn?["cold","hot","elec","heat"]:["cold","hot","elec"];
-
-function orgContactsHtml(org){
-  let s=String(org||"").toLowerCase();
-  if(s.includes("впэс")&&s.includes("электр"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)<br><span class='lnk'>+7 (423) 236-27-73</span>, <span class='lnk'>+7 (423) 236-28-73</span><br>Диспетчерская Центрального р-на: <span class='lnk'>+7 (423) 245-72-17</span><br>Диспетчерская Восточного р-на: <span class='lnk'>+7 (423) 263-91-07</span><br>Диспетчерская Северного и Океанского р-нов: <span class='lnk'>+7 (423) 236-03-87</span>, <span class='lnk'>+7 (423) 238-79-85</span><br>Диспетчерская о. Попов, о. Рейнеке: <span class='lnk'>+7 (423) 262-00-40</span></div>";
-  if(s.includes("впэс")&&s.includes("тепл"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Единая диспетчерская МУПВ «ВПЭС» (тепловые сети, круглосуточно)<br><span class='lnk'>+7 (423) 209-90-00</span>, <span class='lnk'>+7 (423) 241-18-25</span></div>";
-  if(s.includes("водоканал"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Аварийно-диспетчерская служба КГУП «Приморский водоканал» (круглосуточно)<br><span class='lnk'>+7 (423) 200-57-77</span>, <span class='lnk'>+7 (423) 245-33-04</span></div>";
-  if(s.includes("примтепло"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская КГУП «Примтеплоэнерго»<br><span class='lnk'>+7 (423) 240-72-70</span></div>";
-  if(s.includes("дрск"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Контакт-центр АО «ДРСК» (круглосуточно)<br><span class='lnk'>8 (800) 100-03-97</span></div>";
-  if(s.includes("эгершельд"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «Эгершельд-ДВ»<br><span class='lnk'>+7 (423) 249-75-15</span></div>";
-  if(s.includes("примкомсистем"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «ПримКомСистемы»<br><span class='lnk'>+7 (423) 264-25-92</span></div>";
-  return "<div style='font-size:13px;margin:4px 0 10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
-}
-
-function groupReqAddrsWithStrike(list){
-  let hasActive=list.some(o=>o.status==="active"||o.status==="planned");
-  let byD={},out="";
-  list.forEach(o=>{let d=o.district||"Ленинский район";if(!byD[d])byD[d]=new Array();byD[d].push(o);});
-  Object.keys(byD).sort((a,b)=>a.localeCompare(b,"ru")).forEach(d=>{
-    let arr=byD[d],bySt={};
-    arr.forEach(o=>{
-      let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;
-      if(!bySt[st])bySt[st]=new Array();
-      bySt[st].push({num,id:o.house_id,closed:(hasActive&&o.status==="closed")});
-    });
-    out+="<h3 style='font-size:18px;margin:14px 0 6px'>"+esc(d)+" ("+arr.length+")</h3>";
-    Object.keys(bySt).sort((a,b)=>a.localeCompare(b,"ru")).forEach(st=>{
-      let sorted=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num));
-      let links=sorted.map(x=>x.closed?("<s style='color:var(--sub);cursor:pointer' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</s>"):("<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>")).join(", ");
-      out+="<div style='font-size:14px;line-height:1.6;margin-bottom:4px'><b>"+esc(st)+"</b> &nbsp;"+links+"</div>";
-    });
-  });
-  return out;
-}
-
-renderReqCard=function(reqNum){
-  let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
-  let m=list.find(o=>o.status==="active"||o.status==="planned")||list[0];
-  let c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned"),isClosed=(m.status==="closed");
-  let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
-  let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-  let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
-
-  let timeHtml="";
-  if(isPlan){
-    timeHtml="<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>";
-  }else{
-    let endRef=isClosed?(enTs||vlNow()):vlNow();
-    let over4=(Math.floor(Math.max(0,endRef-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":"";
-    let tail=isClosed?"<span style='color:var(--sub)'>(завершилось)</span>":(enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно");
-    timeHtml="<b>"+range+"</b> &nbsp; "+tail+over4;
-  }
-
-  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div>";
-  h+="<div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+timeHtml+"</div>";
-  h+="<div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>";
-  h+=orgContactsHtml(m.org);
-  h+="<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
-  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupReqAddrsWithStrike(list);
-};
-
-function openEditReqMod(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  let m=grp[0],orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===m.org?" selected":"")+">"+esc(o)+"</option>").join("")+"<option value='—'>—</option>";
-  let h="<h3>✏️ Изменить заявку "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Номер заявки и время начала сохранятся:</p>";
-  h+="<div style='font-size:12px;color:var(--sub)'>Организация / УК:</div><select id='edReqOrg'>"+orgOpts+"</select>";
-  h+="<div style='font-size:12px;color:var(--sub)'>Причина отключения:</div><input id='edReqRsn' value='"+esc(m.reason)+"'>";
-  h+="<button class='btn' style='margin-bottom:6px' onclick='saveEditReq(\""+esc(req)+"\")'>Сохранить изменения</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
-  openMod(h);
-}
-async function saveEditReq(req){
-  let org=$("edReqOrg")?.value||"—",rsn=($("edReqRsn")?.value||"").trim();
-  if(!rsn)return toast("Введите причину!");
-  await sb("vl_outages?req_num=eq."+encodeURIComponent(req)+"&status=in.(active,planned)","PATCH",{org,reason:rsn});
-  closeMod();toast("✅ Заявка "+req+" обновлена!");await syncAll();renderDev();
-}
-
-const _origRenderDevEdit=renderDev;
-renderDev=function(){
-  _origRenderDevEdit();
-  $("mainView").querySelectorAll("button").forEach(b=>{
-    if(b.textContent.includes("Продлить")&&!b.parentElement.querySelector("[data-ed-req]")){
-      let oc=b.getAttribute("onclick")||"",m=oc.match(/openExtendReqMod\("([^"]+)"\)/);
-      if(m){
-        let eb=document.createElement("button");eb.className="btn btn-g";eb.setAttribute("data-ed-req","1");
-        eb.style.cssText="flex:1;padding:6px;font-size:12px";eb.textContent="✏️ Изменить";
-        eb.onclick=()=>openEditReqMod(m[1]);
-        b.parentElement.insertBefore(eb,b.nextSibling);
-      }
-    }
-  });
-};
-// === ФИНАЛЬНАЯ ПРИВЯЗКА REPAINT, КНОПКИ «✏️ ИЗМЕНИТЬ» И ПОРЯДКА КАТЕГОРИЙ ДОМА ===
-const _origRepaintFinalFix=repaint;
-repaint=function(){
-  let ae=document.activeElement;
-  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
-  if(curView==="dev")return;
-  if(curView==="req"&&curReqNum){renderReqCard(curReqNum);return;}
-  _origRepaintFinalFix();
-};
-
-const _origRenderHouseSort4=renderHouse;
-renderHouse=function(id){
-  _origRenderHouseSort4(id);
-  if(houseSubTab!=="off")return;
-  let order=["Холодная вода","Горячая вода","Электричество","Отопление"];
-  let cards=Array.from($("mainView").children).filter(el=>el.querySelector(".ico-c")&&el.querySelector("b"));
-  if(cards.length<2)return;
-  let parent=cards[0].parentNode,anchor=cards[cards.length-1].nextSibling;
-  cards.sort((a,b)=>{
-    let ia=order.indexOf(a.querySelector("b").textContent.trim());
-    let ib=order.indexOf(b.querySelector("b").textContent.trim());
-    return (ia===-1?9:ia)-(ib===-1?9:ib);
-  });
-  cards.forEach(c=>parent.insertBefore(c,anchor));
-};
-
-const _origRenderDevEdit2=renderDev;
-renderDev=function(){
-  _origRenderDevEdit2();
-  $("mainView").querySelectorAll("button").forEach(b=>{
-    if(b.textContent.includes("Продлить")&&!b.parentElement.querySelector("[data-ed-req]")){
-      let oc=b.getAttribute("onclick")||"",m=oc.match(/openExtendReqMod\(['"]([^'"]+)['"]\)/);
-      if(m){
-        let eb=document.createElement("button");eb.className="btn btn-g";eb.setAttribute("data-ed-req","1");
-        eb.style.cssText="flex:1;padding:6px;font-size:12px";eb.textContent="✏️ Изменить";
-        eb.onclick=()=>openEditReqMod(m[1]);
-        b.parentElement.insertBefore(eb,b.nextSibling);
-      }
-    }
-  });
-};
 
 </script>
 </body>
