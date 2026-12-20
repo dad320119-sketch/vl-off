@@ -831,50 +831,56 @@ renderHouse=function(id){
     el.innerHTML=base+(over4?"<br><span style='color:var(--bad);font-weight:400'>(превышен норматив в 4 часа)</span>":"");
   });
 };
-// === ПОРЯДОК УСЛУГ VL.RU, СТАТУС «(ЗАВЕРШИЛОСЬ)» И ДИСПЕТЧЕРСКИЕ ТЕЛЕФОНЫ ВЛАДИВОСТОКА ===
-const _origActiveKinds=activeKinds;
+// === ПОРЯДОК УСЛУГ VL.RU, СТАТУС «(ЗАВЕРШИЛОСЬ)», ЗАЧЁРКНУТЫЕ ДОМА И РЕДАКТИРОВАНИЕ ЗАЯВКИ ===
 activeKinds=()=>cfg.heatOn?["cold","hot","elec","heat"]:["cold","hot","elec"];
 
 function orgContactsHtml(org){
   let s=String(org||"").toLowerCase();
-  if(s.includes("впэс")&&s.includes("электр")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)<br><span class="lnk">+7 (423) 236-27-73</span><br><span class="lnk">+7 (423) 236-28-73</span><br><br>Диспетчерская электросетей Центрального района (с 8:00~17:00): <span class="lnk">+7 (423) 245-72-17</span><br><span style="color:var(--sub);font-size:12px">Фрунзенский, Ленинский (от Центра до ул. Луговой), Первореченский р-ны</span><br><br>Диспетчерская электросетей Восточного района (с 8:00~17:00): <span class="lnk">+7 (423) 263-91-07</span><br><span style="color:var(--sub);font-size:12px">Первомайский р-н, Ленинский (64, 71 мкр), Первореченский (Юмашева, Сабанеева, Снеговая)</span><br><br>Диспетчерская электросетей Северного и Океанского р-нов: <span class="lnk">+7 (423) 236-03-87</span>, <span class="lnk">+7 (423) 238-79-85</span></div>';
-  }
-  if(s.includes("впэс")&&s.includes("тепл")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Единая диспетчерская служба МУПВ «ВПЭС» (тепловые сети, круглосуточно)<br><span class="lnk">+7 (423) 209-90-00</span><br><span class="lnk">+7 (423) 241-18-25</span></div>';
-  }
-  if(s.includes("водоканал")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Центральная аварийно-диспетчерская служба КГУП «Приморский водоканал» (круглосуточно)<br><span class="lnk">+7 (423) 200-57-77</span><br><span class="lnk">+7 (423) 245-33-04</span></div>';
-  }
-  if(s.includes("примтепло")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Аварийно-диспетчерская служба КГУП «Примтеплоэнерго»<br><span class="lnk">+7 (423) 240-72-70</span></div>';
-  }
-  if(s.includes("дрск")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Контакт-центр АО «ДРСК» Приморские электрические сети (круглосуточно)<br><span class="lnk">8 (800) 100-03-97</span></div>';
-  }
-  if(s.includes("эгершельд")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Аварийно-диспетчерская служба ООО «УК «Эгершельд-ДВ»<br><span class="lnk">+7 (423) 249-75-15</span></div>';
-  }
-  if(s.includes("примкомсистем")){
-    return '<div style="font-size:13px;line-height:1.45;margin:4px 0 10px">Диспетчерская служба ООО «УК «ПримКомСистемы»<br><span class="lnk">+7 (423) 264-25-92</span></div>';
-  }
-  return '<div style="font-size:13px;margin:4px 0 10px"><span class="lnk">+7 (423) 206-09-50</span> - диспетчер, аварийная</div>';
+  if(s.includes("впэс")&&s.includes("электр"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)<br><span class='lnk'>+7 (423) 236-27-73</span>, <span class='lnk'>+7 (423) 236-28-73</span><br>Диспетчерская Центрального р-на: <span class='lnk'>+7 (423) 245-72-17</span><br>Диспетчерская Восточного р-на: <span class='lnk'>+7 (423) 263-91-07</span><br>Диспетчерская Северного и Океанского р-нов: <span class='lnk'>+7 (423) 236-03-87</span>, <span class='lnk'>+7 (423) 238-79-85</span><br>Диспетчерская о. Попов, о. Рейнеке: <span class='lnk'>+7 (423) 262-00-40</span></div>";
+  if(s.includes("впэс")&&s.includes("тепл"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Единая диспетчерская МУПВ «ВПЭС» (тепловые сети, круглосуточно)<br><span class='lnk'>+7 (423) 209-90-00</span>, <span class='lnk'>+7 (423) 241-18-25</span></div>";
+  if(s.includes("водоканал"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Аварийно-диспетчерская служба КГУП «Приморский водоканал» (круглосуточно)<br><span class='lnk'>+7 (423) 200-57-77</span>, <span class='lnk'>+7 (423) 245-33-04</span></div>";
+  if(s.includes("примтепло"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская КГУП «Примтеплоэнерго»<br><span class='lnk'>+7 (423) 240-72-70</span></div>";
+  if(s.includes("дрск"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Контакт-центр АО «ДРСК» (круглосуточно)<br><span class='lnk'>8 (800) 100-03-97</span></div>";
+  if(s.includes("эгершельд"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «Эгершельд-ДВ»<br><span class='lnk'>+7 (423) 249-75-15</span></div>";
+  if(s.includes("примкомсистем"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «ПримКомСистемы»<br><span class='lnk'>+7 (423) 264-25-92</span></div>";
+  return "<div style='font-size:13px;margin:4px 0 10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
+}
+
+function groupReqAddrsWithStrike(list){
+  let hasActive=list.some(o=>o.status==="active"||o.status==="planned");
+  let byD={},out="";
+  list.forEach(o=>{let d=o.district||"Ленинский район";if(!byD[d])byD[d]=new Array();byD[d].push(o);});
+  Object.keys(byD).sort((a,b)=>a.localeCompare(b,"ru")).forEach(d=>{
+    let arr=byD[d],bySt={};
+    arr.forEach(o=>{
+      let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;
+      if(!bySt[st])bySt[st]=new Array();
+      bySt[st].push({num,id:o.house_id,closed:(hasActive&&o.status==="closed")});
+    });
+    out+="<h3 style='font-size:18px;margin:14px 0 6px'>"+esc(d)+" ("+arr.length+")</h3>";
+    Object.keys(bySt).sort((a,b)=>a.localeCompare(b,"ru")).forEach(st=>{
+      let sorted=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num));
+      let links=sorted.map(x=>x.closed?("<s style='color:var(--sub);cursor:pointer' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</s>"):("<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>")).join(", ");
+      out+="<div style='font-size:14px;line-height:1.6;margin-bottom:4px'><b>"+esc(st)+"</b> &nbsp;"+links+"</div>";
+    });
+  });
+  return out;
 }
 
 renderReqCard=function(reqNum){
   let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
-  let m=list[0],c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned"),isClosed=(m.status==="closed");
+  let m=list.find(o=>o.status==="active"||o.status==="planned")||list[0];
+  let c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned"),isClosed=(m.status==="closed");
   let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
   let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
+  let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
 
   let timeHtml="";
   if(isPlan){
-    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
     timeHtml="<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>";
   }else{
     let endRef=isClosed?(enTs||vlNow()):vlNow();
     let over4=(Math.floor(Math.max(0,endRef-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":"";
-    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
     let tail=isClosed?"<span style='color:var(--sub)'>(завершилось)</span>":(enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно");
     timeHtml="<b>"+range+"</b> &nbsp; "+tail+over4;
   }
@@ -885,23 +891,38 @@ renderReqCard=function(reqNum){
   h+="<div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>";
   h+=orgContactsHtml(m.org);
   h+="<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
-  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupByDistrictHtml(list);
+  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupReqAddrsWithStrike(list);
 };
 
-const _origRenderHouseOrder=renderHouse;
-renderHouse=function(id){
-  _origRenderHouseOrder(id);
-  if(houseSubTab!=="off")return;
-  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
-  let todayStr=vlDayKey(vlNow());
-  let hReps=reports.filter(r=>r.house_id===hObj.id&&!String(r.details||"").startsWith("CMT|")&&vlDayKey(r.created_at)===todayStr);
-  $("mainView").querySelectorAll("div").forEach(el=>{
-    if(el.children.length===0&&el.textContent.includes("что не было сегодня")&&!el.textContent.includes("назад")){
-      let card=el.parentElement;
-      let catTitle=card?.querySelector("b")?.textContent||"";
-      let k=activeKinds().find(x=>CATS[x].n===catTitle);
-      let kr=k?hReps.filter(r=>r.kind===k):[];
-      if(kr.length)el.innerHTML="<b>"+kr.length+" "+plur(kr.length,"сообщение","сообщения","сообщений")+", что не было сегодня</b> <span style='color:var(--sub)'>("+agoTxt(kr[0].created_at)+")</span>";
+function openEditReqMod(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  let m=grp[0],orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===m.org?" selected":"")+">"+esc(o)+"</option>").join("")+"<option value='—'>—</option>";
+  let h="<h3>✏️ Изменить заявку "+esc(req)+"</h3><p style='font-size:12px;color:var(--sub);margin:4px 0 8px'>Номер заявки и время начала сохранятся:</p>";
+  h+="<div style='font-size:12px;color:var(--sub)'>Организация / УК:</div><select id='edReqOrg'>"+orgOpts+"</select>";
+  h+="<div style='font-size:12px;color:var(--sub)'>Причина отключения:</div><input id='edReqRsn' value='"+esc(m.reason)+"'>";
+  h+="<button class='btn' style='margin-bottom:6px' onclick='saveEditReq(\""+esc(req)+"\")'>Сохранить изменения</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>";
+  openMod(h);
+}
+async function saveEditReq(req){
+  let org=$("edReqOrg")?.value||"—",rsn=($("edReqRsn")?.value||"").trim();
+  if(!rsn)return toast("Введите причину!");
+  await sb("vl_outages?req_num=eq."+encodeURIComponent(req)+"&status=in.(active,planned)","PATCH",{org,reason:rsn});
+  closeMod();toast("✅ Заявка "+req+" обновлена!");await syncAll();renderDev();
+}
+
+const _origRenderDevEdit=renderDev;
+renderDev=function(){
+  _origRenderDevEdit();
+  $("mainView").querySelectorAll("button").forEach(b=>{
+    if(b.textContent.includes("Продлить")&&!b.parentElement.querySelector("[data-ed-req]")){
+      let oc=b.getAttribute("onclick")||"",m=oc.match(/openExtendReqMod\("([^"]+)"\)/);
+      if(m){
+        let eb=document.createElement("button");eb.className="btn btn-g";eb.setAttribute("data-ed-req","1");
+        eb.style.cssText="flex:1;padding:6px;font-size:12px";eb.textContent="✏️ Изменить";
+        eb.onclick=()=>openEditReqMod(m[1]);
+        b.parentElement.insertBefore(eb,b.nextSibling);
+      }
     }
   });
 };
