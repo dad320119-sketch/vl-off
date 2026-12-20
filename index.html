@@ -779,6 +779,58 @@ renderPlanned=function(){
   h+="<div style='display:flex;gap:8px;align-items:center;margin:6px 0 12px'><span class='sub-pill'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
   $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,"fresh"):"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>");
 };
+// === ПЛАНОВЫЕ В КАРТОЧКЕ ЗАЯВКИ («НАЧНЁТСЯ ЧЕРЕЗ ...») + «ПРЕВЫШЕН НОРМАТИВ В 4 ЧАСА» ПОСЛЕ 4 ЧАСОВ ===
+function fmtPlanStartsIn(stTs){
+  let diffH=Math.max(1,Math.ceil((Number(stTs||vlNow())-vlNow())/3600000));
+  if(diffH<24)return "(начнётся через "+diffH+" "+plur(diffH,"час","часа","часов")+")";
+  let days=Math.max(1,Math.ceil(diffH/24));
+  return "(начнётся через "+days+" "+plur(days,"день","дня","дней")+")";
+}
+
+function hoursLeftWord(h){
+  if(h<=1)return "в течение часа";
+  return "ещё "+h+" "+plur(h,"час","часа","часов");
+}
+
+renderReqCard=function(reqNum){
+  let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
+  let m=list[0],c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned");
+  let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
+  let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
+
+  let timeHtml="";
+  if(isPlan){
+    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
+    timeHtml="<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>";
+  }else{
+    let over4=(Math.floor(Math.max(0,vlNow()-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":"";
+    let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
+    let tail=enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно";
+    timeHtml="<b>"+range+"</b> &nbsp; "+tail+over4;
+  }
+
+  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div>";
+  h+="<div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div>";
+  h+="<div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+timeHtml+"</div>";
+  h+="<div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>";
+  h+="<div style='font-size:13px;margin-bottom:10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
+  h+="<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
+  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupByDistrictHtml(list);
+};
+
+const _origRenderHouseNorm4=renderHouse;
+renderHouse=function(id){
+  _origRenderHouseNorm4(id);
+  if(houseSubTab!=="off")return;
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active");
+  $("mainView").querySelectorAll(".st-red").forEach((el,idx)=>{
+    let o=hAct[idx];if(!o)return;
+    let over4=Math.floor(Math.max(0,vlNow()-Number(o.started_at||vlNow()))/3600000)>=4;
+    let base=Number(o.end_at||0)?fmtEndVl(o.end_at):"время окончания неизвестно";
+    el.innerHTML=base+(over4?"<br><span style='color:var(--bad);font-weight:400'>(превышен норматив в 4 часа)</span>":"");
+  });
+};
 
 </script>
 </body>
