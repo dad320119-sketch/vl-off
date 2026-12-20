@@ -948,6 +948,131 @@ renderDev=function(){
     firstBox.insertAdjacentHTML("beforeend",'<button id="btnClearSpam" class="btn btn-d" style="margin-top:8px;padding:8px;font-size:12px" onclick="clearAutoSpamOutages()">🧹 Удалить лишние авто-заявки (оставить только твои 4)</button>');
   }
 };
+// === ЖЕЛЕЗНАЯ БЛОКИРОВКА ОТ СПАМА (ПРЯМАЯ ЗАГРУЗКА CFG_MAIN + 1–3 ДОМА МАКСИМУМ) ===
+window._autoBusy=false;
+
+syncAll=async function(){
+  let [cfgRes,hs,osAct,osHist,rs]=await Promise.all([
+    sb("vl_houses?id=eq.CFG_MAIN"),
+    sb("vl_houses?id=neq.CFG_MAIN&select=*&limit=1000"),
+    sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),
+    sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),
+    sb("vl_reports?order=created_at.desc&limit=300")
+  ]);
+
+  if(Array.isArray(cfgRes)&&cfgRes[0]&&cfgRes[0].district){
+    try{cfg=Object.assign(cfg,JSON.parse(cfgRes[0].district));}catch(e){}
+  }else{
+    try{let b=JSON.parse(localStorage.getItem("vl_cfg_backup")||"{}");cfg=Object.assign(cfg,b);}catch(e){}
+  }
+
+  if(Array.isArray(hs)){
+    let seen=new Set();
+    houses=hs.filter(x=>{
+      if(!x.id||x.id==="CFG_MAIN")return false;
+      let k=String(x.addr||"").trim().toLowerCase();
+      if(seen.has(k))return false;
+      seen.add(k);return true;
+    });
+  }
+  if(Array.isArray(osAct)||Array.isArray(osHist)){
+    let map=new Map();
+    (osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));
+    outages=Array.from(map.values());
+  }
+  if(Array.isArray(rs))reports=rs;
+
+  if(!window._autoBusy){
+    window._autoBusy=true;
+    try{await runAutomation();}finally{window._autoBusy=false;}
+  }
+  repaint();
+};
+
+clearAutoSpamOutages=async function(){
+  let autoReasons=[
+    "Ведутся ремонтные работы на сети водоснабжения",
+    "Порыв на магистральном водоводе, ведутся сварочные работы",
+    "Аварийно-восстановительные работы на сетях ХВС",
+    "Перекрыт стояк водоснабжения, требуются ремонтные работы",
+    "Ремонт бойлерной установки и трубопровода ГВС",
+    "Аварийное погашение на электроснабжении",
+    "Возгорание электропроводки, ведутся ремонтные работы",
+    "Аварийное отключение на трансформаторной подстанции",
+    "Порыв теплотрассы, проводится откачка воды и сварка",
+    "Планово-предупредительный ремонт на тепловом узле",
+    "Снижение параметров теплоносителя на магистрали"
+  ];
+  await sb("vl_outages?id=like.O_PL_*","DELETE");
+  await sb("vl_outages?id=like.O_AU_*","DELETE");
+  for(let o of outages){
+    if(String(o.reason||"").startsWith("Плановое отключение (")||autoReasons.includes(o.reason)){
+      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"DELETE");
+    }
+  }
+  await sb("vl_reports?is_bot=eq.true","DELETE");
+  toast("🧹 Весь авто-спам удалён! Остались только твои заявки!");
+  await syncAll();renderDev();
+};
+// === ПУЛЬТ РУЧНОГО УПРАВЛЕНИЯ БОТАМИ В ДИСПЕТЧЕРСКОЙ ===
+async function triggerBotOutage(){
+  if(!houses.length)return;
+  let now=vlNow(),orgs=allOrgs();
+  let baseH=houses[Math.floor(Math.random()*houses.length)];
+  let stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
+  let pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));
+  if(!pool.length)pool=[baseH];
+  let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*5)));
+  let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)];
+  let rsn=REASONS[k][Math.floor(Math.random()*REASONS[k].length)],org=orgs[Math.floor(Math.random()*orgs.length)];
+  let req="№"+(171000+Math.floor(Math.random()*9000)),endAt=now+(2+Math.floor(Math.random()*8))*3600000;
+  for(let i=0;i<picked.length;i++){
+    await sb("vl_outages","POST",{id:"O_AU_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:rsn,org,req_num:req,status:"active",started_at:now,end_at:endAt,is_mass:picked.length>1});
+  }
+  toast("🚨 Авария "+req+" на "+picked.length+" "+plur(picked.length,"дом","дома","домов")+" запущена!");
+  await syncAll();renderDev();
+}
+
+async function triggerBotReports(){
+  if(!houses.length)return;
+  let now=vlNow(),h=houses[Math.floor(Math.random()*houses.length)];
+  let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],cnt=1+Math.floor(Math.random()*2);
+  for(let i=0;i<cnt;i++){
+    let rep={id:"R_BT_"+(now+i)+"_"+i,house_id:h.id,addr:h.addr,kind:k,details:"Подъезд "+(1+Math.floor(Math.random()*4))+", кв. "+(1+Math.floor(Math.random()*120)),status:"new",is_bot:true,created_at:now-i*60000};
+    await sb("vl_reports","POST",rep);reports.unshift(rep);
+  }
+  await checkMassOutage(h,k);
+  toast("📩 Боты пожаловались на "+h.addr+" ("+CATS[k].n+")!");
+  await syncAll();renderDev();
+}
+
+async function closeAllBotOutages(){
+  let now=vlNow(),closedCnt=0;
+  for(let o of outages){
+    let isBotOut=String(o.id||"").startsWith("O_AU_")||String(o.id||"").startsWith("O_PL_")||String(o.id||"").startsWith("O_MASS_");
+    if((o.status==="active"||o.status==="planned")&&isBotOut){
+      let p={status:"closed"};
+      if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;
+      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);
+      closedCnt++;
+    }
+  }
+  toast("🔒 Закрыто заявок ботов: "+closedCnt);
+  await syncAll();renderDev();
+}
+
+const _origRenderDevBotsPanel=renderDev;
+renderDev=function(){
+  _origRenderDevBotsPanel();
+  let firstBox=$("mainView").querySelector(".box");
+  if(firstBox&&!$("botCtrlBox")){
+    let bBox=document.createElement("div");bBox.id="botCtrlBox";bBox.className="box";
+    bBox.innerHTML="<h4 style='margin-bottom:8px'>🤖 Управление ботами (ручной запуск и закрытие)</h4>"
+      +"<div style='display:flex;gap:6px;margin-bottom:6px'><button class='btn' style='flex:1;padding:8px;font-size:12px' onclick='triggerBotOutage()'>🚨 Авария ботов (1–5 домов)</button><button class='btn btn-g' style='flex:1;padding:8px;font-size:12px' onclick='triggerBotReports()'>📩 Жалобы ботов</button></div>"
+      +"<div style='display:flex;gap:6px'><button class='btn btn-g' style='flex:1;padding:8px;font-size:12px' onclick='closeAllBotOutages()'>🔒 Закрыть все заявки ботов</button><button class='btn btn-d' style='flex:1;padding:8px;font-size:12px' onclick='clearAutoSpamOutages()'>🧹 Удалить спам ботов</button></div>";
+    firstBox.parentNode.insertBefore(bBox,firstBox.nextSibling);
+  }
+};
 
 </script>
 </body>
