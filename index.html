@@ -680,6 +680,105 @@ renderHouse=function(id){
 
   $("mainView").innerHTML=top;
 };
+// === УНИКАЛЬНЫЕ ЗАЯВКИ В СВОДКЕ, ВКЛАДКИ «АДРЕСА / ОТКЛЮЧЕНИЯ» И СОРТИРОВКА СВЕЖИЕ/БОЛЬШИЕ/ДОЛГИЕ ===
+let catSubTab="addrs",allBlackoutsSort="fresh";
+
+function uniqReqCount(arr){
+  let s=new Set();
+  arr.forEach(o=>s.add(o.req_num||o.id));
+  return s.size;
+}
+
+function renderBlackoutCardsHtml(list,sortMode="fresh"){
+  let byReq={};
+  list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
+  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req][0]}));
+
+  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
+  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
+  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
+
+  let now=vlNow(),out="";
+  groups.forEach(({req,grp,m})=>{
+    let c=CATS[m.kind]||CATS.cold;
+    let stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
+    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
+
+    let durMs=enTs?(enTs-stTs):(now-stTs);
+    let durH=Math.max(1,Math.round(durMs/3600000));
+    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
+
+    let hIds=new Set(grp.map(x=>x.house_id));
+    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=stTs-3600000).length;
+
+    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'>";
+    out+="<div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
+    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
+    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
+    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div>";
+    out+="<div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
+  });
+  return out;
+}
+
+const _origRenderHomeTabs=renderHome;
+renderHome=function(){
+  _origRenderHomeTabs();
+  let actOut=outages.filter(o=>o.status==="active");
+  let planOut=outages.filter(o=>o.status==="planned");
+  let actReqs=uniqReqCount(actOut),planReqs=uniqReqCount(planOut);
+  let tLine=$("mainView").querySelector(".tabs-line");
+  if(!tLine)return;
+
+  let todayOut=outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===vlDayKey(vlNow()));
+  let h="<span>Сегодня:</span>";
+  h+="<button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderHome()'>сейчас в городе</button><span>|</span>";
+  h+="<button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderHome()'>общая сводка ("+todayOut.length+")</button>";
+  if(actReqs>0)h+="<span>|</span><button class='lnk' onclick='curView=\"allblk\";repaint()'>отключения — "+actReqs+"</button>";
+  if(planReqs>0)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planReqs+"</button>";
+  tLine.innerHTML=h;
+};
+
+const _origRepaintAllBlk=repaint;
+repaint=function(){
+  let ae=document.activeElement;
+  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
+  if(curView==="dev")return;
+  if(curView==="allblk"){renderAllBlackouts();return;}
+  _origRepaintAllBlk();
+};
+
+function renderAllBlackouts(){
+  let actOut=outages.filter(o=>o.status==="active");
+  let reqCnt=uniqReqCount(actOut);
+  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div>";
+  h+="<div class='row-sb' style='margin:6px 0 10px'><div style='display:flex;gap:8px;align-items:center'><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+actOut.length+" "+plur(actOut.length,"адрес","адреса","адресов")+"</span><span class='sub-pill'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
+  h+="<div style='font-size:12px;color:var(--sub)'>сверху: <button class='lnk "+(allBlackoutsSort==="fresh"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"fresh\";renderAllBlackouts()'>свежие</button> <button class='lnk "+(allBlackoutsSort==="big"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"big\";renderAllBlackouts()'>большие</button> <button class='lnk "+(allBlackoutsSort==="long"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"long\";renderAllBlackouts()'>долгие</button></div></div>";
+  $("mainView").innerHTML=h+(actOut.length?renderBlackoutCardsHtml(actOut,allBlackoutsSort):"<div class='box'><span style='color:var(--sub)'>Активных отключений сейчас нет</span></div>");
+}
+
+renderCat=function(k){
+  let c=CATS[k],todayStr=vlDayKey(vlNow());
+  let list=(homeTab==="now")?outages.filter(o=>o.status==="active"&&o.kind===k):outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr&&o.kind===k);
+  let reqCnt=uniqReqCount(list);
+
+  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderCat(\""+k+"\")'>сегодня</button><span>|</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderCat(\""+k+"\")'>сейчас</button></div>";
+  h+="<div style='display:flex;align-items:center;gap:10px;margin:6px 0 10px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><h3>нет "+c.gen+"</h3></div>";
+  h+="<div style='display:flex;gap:8px;margin-bottom:10px'>";
+  h+="<button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="addrs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"addrs\";renderCat(\""+k+"\")'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</button>";
+  h+="<button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="reqs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"reqs\";renderCat(\""+k+"\")'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</button></div>";
+
+  if(!list.length){$("mainView").innerHTML=h+"<div class='box'><span style='color:var(--sub)'>Отключений в этой категории нет</span></div>";return;}
+  $("mainView").innerHTML=h+(catSubTab==="addrs"?groupByDistrictHtml(list):renderBlackoutCardsHtml(list,"fresh"));
+};
+
+renderPlanned=function(){
+  let list=outages.filter(o=>o.status==="planned");
+  let reqCnt=uniqReqCount(list);
+  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div>";
+  h+="<div style='display:flex;gap:8px;align-items:center;margin:6px 0 12px'><span class='sub-pill'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
+  $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,"fresh"):"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>");
+};
 
 </script>
 </body>
