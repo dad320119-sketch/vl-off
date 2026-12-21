@@ -800,6 +800,34 @@ saveAddToReq=async function(req){
   addReqAddrs=new Array();closeMod();toast("✅ Дома добавлены в "+req+" и созданы в базе!");
   await syncAll();renderDev();
 };
+// === ЧИСТОЕ СОХРАНЕНИЕ ДОМОВ В SUPABASE + ТОЧНЫЙ ВЫВОД ПРИЧИНЫ ОШИБКИ ===
+ensureHouseInDb=async function(rawAddr,rawDist){
+  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
+  if(!a)return null;
+  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
+  if(ex)return ex;
+
+  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60};
+  try{
+    let r=await fetch(SB_URL+"/rest/v1/vl_houses",{
+      method:"POST",
+      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=representation"},
+      body:JSON.stringify(hObj)
+    });
+    if(!r.ok){
+      let errTxt=await r.text();
+      toast("❌ Ошибка "+r.status+": "+errTxt.slice(0,80));
+      return null;
+    }
+    let data=await r.json();
+    let saved=(Array.isArray(data)&&data[0])?data[0]:hObj;
+    houses.push(saved);
+    return saved;
+  }catch(e){
+    toast("❌ Сбой сети: "+e.message);
+    return null;
+  }
+};
 
 </script>
 </body>
