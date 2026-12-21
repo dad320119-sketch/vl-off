@@ -828,6 +828,51 @@ ensureHouseInDb=async function(rawAddr,rawDist){
     return null;
   }
 };
+// === ПРЯМАЯ ЗАПИСЬ 1 ИЛИ НЕСКОЛЬКИХ ДОМОВ ЧЕРЕЗ ЗАПЯТУЮ В ОБЛАКО SUPABASE ===
+ensureHouseInDb=async function(rawAddr,rawDist){
+  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
+  if(!a)return null;
+  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
+  if(ex)return ex;
+
+  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60};
+  try{
+    let r=await fetch(SB_URL+"/rest/v1/vl_houses",{
+      method:"POST",
+      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=representation"},
+      body:JSON.stringify(hObj)
+    });
+    if(!r.ok){
+      let errTxt=await r.text();
+      alert("Ошибка базы Supabase ("+r.status+"): "+errTxt);
+      return null;
+    }
+    let data=await r.json();
+    let saved=(Array.isArray(data)&&data[0])?data[0]:hObj;
+    houses.push(saved);
+    return saved;
+  }catch(e){
+    alert("Ошибка сети: "+e.message);
+    return null;
+  }
+};
+
+addHouseOnly=async function(){
+  let raw=($("newHA")?.value||"").trim(),d=$("newHD")?.value||"Ленинский район";
+  if(!raw)return toast("Введите адрес (можно несколько через запятую)!");
+  let list=expandCommaAddrs(raw,d);
+  let added=0;
+  for(let it of list){
+    let hObj=await ensureHouseInDb(it.addr,it.dist);
+    if(hObj)added++;
+  }
+  if(added>0){
+    $("newHA").value="";
+    toast("✅ Сохранено в облако: "+added+" дом.");
+    await syncAll();
+    renderDev();
+  }
+};
 
 </script>
 </body>
