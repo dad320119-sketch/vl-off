@@ -602,6 +602,68 @@ function openSearch(){openMod("<h3>🔍 Поиск адреса ("+houses.length
 function paintSearch(){let q=($("srchIn")?.value||"").trim().toLowerCase();$("srchList").innerHTML=houses.filter(x=>!q||x.addr.toLowerCase().includes(q)||x.district.toLowerCase().includes(q)).slice(0,50).map(x=>"<div style='padding:9px 4px;border-bottom:1px solid var(--brd);cursor:pointer' onclick='closeMod();openHouse(\""+x.id+"\")'><b>"+esc(x.addr)+"</b><div style='font-size:12px;color:var(--sub)'>"+esc(x.district)+" • "+Number(x.subs||50)+" подписчиков</div></div>").join("")||"<div style='color:var(--sub);padding:10px'>Ничего не найдено</div>";}
 function openDevOrLogin(){if(isDev){curView="dev";renderDev();return;}openMod("<h3>🚪 Вход в диспетчерскую VL.RU</h3><input id='devLIn' placeholder='developer'><button class='btn' onclick='if($(\"devLIn\").value.trim().toLowerCase()===\"developer\"){isDev=true;localStorage.setItem(\"vl_is_dev\",\"1\");closeMod();curView=\"dev\";renderDev();}else toast(\"Неверный логин\")'>Войти</button>");}
 function openEditUkMod(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let cur=houseSpecs(hObj).org,opts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===cur?" selected":"")+">"+esc(o)+"</option>").join("");openMod("<h3>🏢 Управляющая компания</h3><p style='font-size:13px;color:var(--sub);margin:4px 0 8px'><b>"+esc(hObj.addr)+"</b></p><select onchange='$(\"ukIn\").value=this.value'>"+opts+"</select><input id='ukIn' value='"+esc(cur)+"'><button class='btn' style='margin-bottom:6px' onclick='if(!cfg.houseOrgs)cfg.houseOrgs={};cfg.houseOrgs[\""+hid+"\"]=$(\"ukIn\").value.trim();saveCfg().then(()=>{closeMod();toast(\"✅ УК сохранена\");renderHouse(\""+hid+"\");})'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
+// === ПАКЕТНЫЙ ВВОД ДОМОВ ЧЕРЕЗ ЗАПЯТУЮ (НАПРИМЕР: «АДМИРАЛА КУЗНЕЦОВА УЛ. 52, 54, 54А, 56») ===
+function expandCommaAddrs(rawStr,defDist){
+  let s=String(rawStr||"").trim();if(!s)return new Array();
+  let parts=s.split(",").map(x=>x.trim()).filter(Boolean);
+  let res=new Array(),baseStreet="";
+  parts.forEach((p,idx)=>{
+    let full=p;
+    if(idx===0){
+      let tokens=p.split(/\s+/);
+      if(tokens.length>=2){baseStreet=tokens.slice(0,-1).join(" ");}
+    }else if(baseStreet&&/^\d/.test(p)){
+      full=baseStreet+" "+p;
+    }
+    let found=houses.find(x=>x.addr.toLowerCase()===full.toLowerCase());
+    res.push({addr:found?found.addr:full,dist:found?found.district:defDist});
+  });
+  return res;
+}
+
+const _origCreateOutageBulk=createOutage;
+createOutage=async function(){
+  let a=($("devAddr")?.value||"").trim(),d=$("devDist")?.value||"Ленинский район";
+  if(a&&a.includes(",")){
+    expandCommaAddrs(a,d).forEach(it=>{
+      if(!devMultiAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))devMultiAddrs.push(it);
+    });
+    $("devAddr").value="";
+  }
+  await _origCreateOutageBulk();
+};
+
+const _origSaveAddToReqBulk=saveAddToReq;
+saveAddToReq=async function(req){
+  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район";
+  if(a&&a.includes(",")){
+    expandCommaAddrs(a,d).forEach(it=>{
+      if(!addReqAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))addReqAddrs.push(it);
+    });
+    $("addReqInp").value="";
+  }
+  await _origSaveAddToReqBulk(req);
+};
+
+const _origRenderDevBulk=renderDev;
+renderDev=function(){
+  _origRenderDevBulk();
+  let inp=$("devAddr");
+  if(inp){
+    inp.placeholder="Улица и дома через запятую: Толстого ул. 42, 44, 45...";
+    let addBtn=inp.nextElementSibling;
+    if(addBtn&&addBtn.tagName==="BUTTON"){
+      addBtn.onclick=function(){
+        let a=$("devAddr").value.trim(),d=$("devDist").value;
+        if(!a)return toast("Введите улицу и номер(а) дома!");
+        expandCommaAddrs(a,d).forEach(it=>{
+          if(!devMultiAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))devMultiAddrs.push(it);
+        });
+        $("devAddr").value="";renderDev();
+      };
+    }
+  }
+};
 </script>
 </body>
 </html>
