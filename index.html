@@ -664,6 +664,59 @@ renderDev=function(){
     }
   }
 };
+  // === ПАКЕТНЫЙ ВВОД В «➕ ДОМА», ПОДСЧЁТ ЖАЛОБ (ДО 2 Ч.) И ПРАВИЛО 3 ЧАСОВ НА КАРТОЧКЕ ДОМА ===
+openAddToReqMod=function(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  addReqAddrs=new Array();
+  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
+  let hOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"'>"+esc(x.addr)+"</option>").join("");
+  openMod("<h3>➕ Добавить дома в "+esc(req)+"</h3><select onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"addReqInp\").value=o.value;$(\"addReqDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select><input id='addReqInp' placeholder='Улица и дома через запятую: Толстого ул. 42, 44, 45...'><select id='addReqDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><button class='btn btn-g' style='margin-bottom:6px' onclick='let a=$(\"addReqInp\").value.trim(),d=$(\"addReqDist\").value;if(a){expandCommaAddrs(a,d).forEach(it=>{if(!addReqAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))addReqAddrs.push(it);});$(\"addReqInp\").value=\"\";$(\"addReqTags\").innerHTML=addReqAddrs.map(x=>\"<span class=sub-pill>\"+esc(x.addr)+\"</span> \").join(\"\");}'>+ В список</button><div id='addReqTags' style='margin-bottom:6px'></div><button class='btn' style='margin-bottom:6px' onclick='saveAddToReq(\""+esc(req)+"\")'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");
+};
+
+renderBlackoutCardsHtml=function(list,sortMode="fresh"){
+  let byReq={};list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
+  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req].find(x=>x.status==="active"||x.status==="planned")||byReq[req][0]}));
+  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
+  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
+  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
+
+  let now=vlNow(),out="";
+  groups.forEach(({req,grp,m})=>{
+    let c=CATS[m.kind]||CATS.cold,stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
+    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
+    let durH=Math.max(1,Math.round((enTs?(enTs-stTs):(now-stTs))/3600000));
+    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
+    let hIds=new Set(grp.map(x=>x.house_id));
+    let endBound=(m.status==="closed"&&enTs)?enTs:now;
+    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=(stTs-2*3600000)&&Number(r.created_at||0)<=endBound).length;
+    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
+    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
+    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
+    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
+  });
+  return out;
+};
+
+const _origRenderHouse3hRule=renderHouse;
+renderHouse=function(id){
+  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
+  if(houseSubTab!=="off"){_origRenderHouse3hRule(id);return;}
+  let todayStr=vlDayKey(vlNow());
+  let closedToday=outages.filter(o=>o.house_id===hObj.id&&o.status==="closed"&&vlDayKey(o.started_at)===todayStr);
+  if(!closedToday.length){_origRenderHouse3hRule(id);return;}
+
+  // Временно скрываем из отображения на карточке дома только те жалобы, которые были поданы < 3 часов до закрытой заявки
+  let origReports=reports;
+  reports=origReports.filter(r=>{
+    if(r.house_id!==hObj.id||String(r.details||"").startsWith("CMT|"))return true;
+    let rTs=Number(r.created_at||0);
+    let absorbed=closedToday.some(o=>o.kind===r.kind&&rTs>=(Number(o.started_at||0)-3*3600000)&&rTs<=(Number(o.end_at||vlNow())+600000));
+    return !absorbed;
+  });
+  try{_origRenderHouse3hRule(id);}finally{reports=origReports;}
+};
+
 </script>
 </body>
 </html>
