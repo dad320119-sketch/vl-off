@@ -716,6 +716,90 @@ renderHouse=function(id){
   });
   try{_origRenderHouse3hRule(id);}finally{reports=origReports;}
 };
+// === ГАРАНТИРОВАННОЕ СОЗДАНИЕ ДОМА И ЕГО КАРТОЧКИ (В ПАНЕЛИ, В НОВОЙ ЗАЯВКЕ И В «➕ ДОМА») ===
+async function ensureHouseInDb(rawAddr,rawDist){
+  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
+  if(!a)return null;
+  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
+  if(ex)return ex;
+
+  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60,is_custom:true};
+  let res=await sb("vl_houses","POST",hObj);
+  if(Array.isArray(res)&&res[0])hObj=res[0];
+  houses.push(hObj);
+  return hObj;
+}
+
+addHouseOnly=async function(){
+  let raw=($("newHA")?.value||"").trim(),d=$("newHD")?.value||"Ленинский район";
+  if(!raw)return toast("Введите адрес нового дома!");
+  let list=expandCommaAddrs(raw,d);
+  let added=0;
+  for(let it of list){
+    let had=houses.some(x=>String(x.addr||"").trim().toLowerCase()===it.addr.toLowerCase());
+    let hObj=await ensureHouseInDb(it.addr,it.dist);
+    if(hObj&&!had)added++;
+  }
+  $("newHA").value="";
+  toast(added?("✅ Добавлено домов: "+added+" (карточки созданы!)"):"ℹ️ Эти дома уже есть в базе!");
+  renderDev();
+};
+
+createOutage=async function(){
+  let a=($("devAddr")?.value||"").trim()||($("devSelH")?.value||"").trim(),d=$("devDist")?.value||"Ленинский район";
+  let list=devMultiAddrs.slice();
+  if(a){
+    expandCommaAddrs(a,d).forEach(it=>{
+      if(!list.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))list.push(it);
+    });
+  }
+  if(!list.length)return toast("Выберите или впишите адрес!");
+
+  let md=$("devMode").value,k=$("devKind").value,org=$("devOrg").value;
+  let rsn=$("devReason").value.trim()||REASONS[k][0];
+  let stAt=readDateSel("st",$("stT").value),enAt=$("devUnk").checked?0:readDateSel("en",$("enT").value);
+  let req="№"+(171000+Math.floor(Math.random()*9000));
+
+  for(let i=0;i<list.length;i++){
+    let hObj=await ensureHouseInDb(list[i].addr,list[i].dist);
+    if(!hObj)continue;
+    await sb("vl_outages","POST",{
+      id:"O_"+Date.now()+"_"+i+"_"+Math.floor(Math.random()*999),
+      house_id:hObj.id,addr:hObj.addr,district:hObj.district,
+      kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1
+    });
+  }
+  devMultiAddrs=new Array();
+  toast("✅ Заявка "+req+" создана, карточки домов готовы!");
+  await syncAll();renderDev();
+};
+
+saveAddToReq=async function(req){
+  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
+  if(!grp.length)return;
+  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район";
+  let list=addReqAddrs.slice();
+  if(a){
+    expandCommaAddrs(a,d).forEach(it=>{
+      if(!list.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))list.push(it);
+    });
+  }
+  if(!list.length)return toast("Добавьте хотя бы 1 дом!");
+
+  let m=grp[0];
+  for(let i=0;i<list.length;i++){
+    if(grp.some(g=>g.addr.toLowerCase()===list[i].addr.toLowerCase()))continue;
+    let hObj=await ensureHouseInDb(list[i].addr,list[i].dist);
+    if(!hObj)continue;
+    await sb("vl_outages","POST",{
+      id:"O_"+Date.now()+"_"+i+"_"+Math.floor(Math.random()*999),
+      house_id:hObj.id,addr:hObj.addr,district:hObj.district,
+      kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true
+    });
+  }
+  addReqAddrs=new Array();closeMod();toast("✅ Дома добавлены в "+req+" и созданы в базе!");
+  await syncAll();renderDev();
+};
 
 </script>
 </body>
