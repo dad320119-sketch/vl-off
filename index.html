@@ -873,6 +873,19 @@ addHouseOnly=async function(){
     renderDev();
   }
 };
+// === ЗАГРУЗКА ВСЕХ ТВОИХ ДОБАВЛЕННЫХ ДОМОВ (HC_*) ОТДЕЛЬНЫМ ЗАПРОСОМ БЕЗ ОБРЕЗКИ ЛИМИТОМ SUPABASE ===
+const _origSyncAllHousesFix=syncAll;
+syncAll=async function(){
+  await _origSyncAllHousesFix();
+  let customHs=await sb("vl_houses?id=like.HC_*&order=id.desc&limit=1000");
+  if(Array.isArray(customHs)&&customHs.length){
+    let seen=new Set(houses.map(x=>String(x.addr||"").trim().toLowerCase()));
+    customHs.forEach(x=>{
+      let k=String(x.addr||"").trim().toLowerCase();
+      if(k&&!seen.has(k)){seen.add(k);houses.push(x);}
+    });
+  }
+};
 
 </script>
 </body>
