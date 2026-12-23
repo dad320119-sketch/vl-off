@@ -87,12 +87,38 @@ def main():
                 pass
 
         page.on("response", on_resp)
-        for u in ["/off/", "/off/category/cold", "/off/summary/planned"]:
+        page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
+        page.wait_for_timeout(2000)
+
+        # Нажимаем на «плановые» и на «нет холодной воды», чтобы карта подгрузила их JSON
+        for label_txt in ["плановые", "нет холодной воды"]:
             try:
-                page.goto(BASE_VL + u, wait_until="networkidle", timeout=25000)
-                page.wait_for_timeout(1500)
+                loc = page.locator(f"a:has-text('{label_txt}'), button:has-text('{label_txt}')").first
+                if loc.count() > 0:
+                    loc.click(timeout=5000)
+                    page.wait_for_timeout(2500)
             except Exception:
                 pass
+
+        # Прямой дозапрос JSON view-data/planned на случай если кнопка не открыла карту
+        try:
+            extra = page.evaluate("""async () => {
+                const res = [];
+                for (const ep of ['/off/map/view-data/planned', '/off/map/view-data/cold']) {
+                    try {
+                        const r = await fetch(ep);
+                        if (r.ok) res.push({url: ep, data: await r.json()});
+                    } catch(e) {}
+                }
+                return res;
+            }""")
+            for item in (extra or []):
+                d = item.get("data")
+                if isinstance(d, dict) and isinstance(d.get("buildings"), dict):
+                    packets.append(("plan" in item["url"], d["buildings"], d.get("blackouts") or {}))
+        except Exception:
+            pass
+
         browser.close()
 
     if not packets:
