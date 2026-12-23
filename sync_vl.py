@@ -71,7 +71,7 @@ def main():
 
     buildings = {}
     blackouts_meta = {}
-    org_by_req = {}
+    org_by_bid = {}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
@@ -96,49 +96,45 @@ def main():
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(2000)
 
-        # Берём по 1 дому на каждую уникальную заявку и читаем её карточку /off/house/<b_id> для вытаскивания УК
-        req_to_bid = {}
-        for b_id, b_info in buildings.items():
-            if not isinstance(b_info, dict): continue
-            for r in (b_info.get("blackouts") or []):
-                rs = re.sub(r"\D", "", str(r))
-                if rs and rs not in req_to_bid:
-                    req_to_bid[rs] = str(b_id)
+        # Собираем ссылки на организации с главной страницы и проверяем, какие дома в JSON относятся к каждой организации
+        org_links = page.evaluate("""() => {
+            const res = [];
+            document.querySelectorAll('a').forEach(a => {
+                const href = a.getAttribute('href') || '';
+                const txt = (a.innerText || '').trim().split('\\n')[0].trim();
+                if (href.includes('/off/') && /^(КГУП|МУП|ООО|АО|ТСЖ|ЖСК|ФГБУ|ПАО|ИП)/i.test(txt)) {
+                    res.push({name: txt, href});
+                }
+            });
+            return res;
+        }""")
 
-        if req_to_bid:
+        for item in (org_links or [])[:15]:
+            org_name = item["name"]
+            m_id = re.search(r"(\d+)", item["href"])
+            if not m_id: continue
+            oid_num = m_id.group(1)
             try:
-                res_orgs = page.evaluate("""async (pairs) => {
-                    const out = {};
-                    for (const [reqId, bid] of pairs.slice(0, 30)) {
+                sub_blds = page.evaluate("""async (oid) => {
+                    for (const ep of [`/off/map/view-data/common?organization=${oid}`, `/off/map/view-data/organization/${oid}`]) {
                         try {
-                            const r = await fetch('/off/house/' + bid);
-                            if (!r.ok) continue;
-                            const html = await r.text();
-                            const doc = new DOMParser().parseFromString(html, 'text/html');
-                            const lines = (doc.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean);
-                            for (let i = 0; i < lines.length; i++) {
-                                if (lines[i].includes('№' + reqId)) {
-                                    for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
-                                        const cand = lines[j];
-                                        if (/^(ООО|АО|МУП|КГУП|ТСЖ|ЖСК|ФГБУ|ПАО|ИП|Управляющая)/i.test(cand) && cand.length < 110) {
-                                            out[reqId] = cand;
-                                            break;
-                                        }
-                                    }
-                                }
+                            const r = await fetch(ep);
+                            if (r.ok) {
+                                const d = await r.json();
+                                if (d && d.buildings) return Object.keys(d.buildings);
                             }
                         } catch(e) {}
                     }
-                    return out;
-                }""", list(req_to_bid.items()))
-                if isinstance(res_orgs, dict):
-                    org_by_req.update(res_orgs)
-            except Exception as e:
-                print("Org parse err:", e)
+                    return [];
+                }""", oid_num)
+                for b_key in (sub_blds or []):
+                    org_by_bid[str(b_key)] = org_name
+            except Exception:
+                pass
 
         browser.close()
 
-    print(f"Buildings: {len(buildings)}, Orgs extracted: {len(org_by_req)} -> {org_by_req}")
+    print(f"Buildings: {len(buildings)}, Org links: {len(org_links or [])}, Mapped bids: {len(org_by_bid)}")
     if not buildings:
         return
 
@@ -185,7 +181,7 @@ def main():
             req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
             req_num = f"№{req_digits}"
             rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
-            org = org_by_req.get(req_digits) or "—"
+            org = org_by_bid.get(str(b_id)) or "—"
             st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
 
             oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
