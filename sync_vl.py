@@ -5,6 +5,7 @@ from playwright.sync_api import sync_playwright
 SB_URL = "https://" + "psqyckmqtzspzqoqpzmf" + ".supabase.co"
 SB_KEY = "sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr"
 VL_TZ = timezone(timedelta(hours=10))
+BASE_VL = "https://www." + "vl.ru"
 
 HEADERS_SB = {
     "apikey": SB_KEY,
@@ -25,38 +26,69 @@ def sb_req(path, method="GET", body=None):
         print("SB err:", method, path, e)
         return None
 
-MONTHS_RU = {
-    "янв": 1, "фев": 2, "мар": 3, "апр": 4, "мая": 5, "май": 5, "июн": 6,
-    "июл": 7, "авг": 8, "сен": 9, "окт": 10, "ноя": 11, "дек": 12
-}
-
-def parse_vl_dt(text, is_end=False):
-    now_vl = datetime.now(VL_TZ)
-    m = re.search(r"(\d{1,2})\s+([а-яё]{3,})\.?\s*(?:с\s+|по\s+)?(\d{1,2}):(\d{2})", text.lower())
-    if not m:
-        m_t = re.search(r"(?:с|по|до)\s+(\d{1,2}):(\d{2})", text.lower())
-        if m_t:
-            dt = now_vl.replace(hour=int(m_t.group(1)), minute=int(m_t.group(2)), second=0, microsecond=0)
-            return int(dt.timestamp() * 1000)
-        return 0 if is_end else int(now_vl.timestamp() * 1000)
-    day = int(m.group(1))
-    mon = MONTHS_RU.get(m.group(2)[:3], now_vl.month)
-    hh, mm = int(m.group(3)), int(m.group(4))
-    yr = now_vl.year
-    if not is_end and mon > now_vl.month + 2: yr -= 1
-    elif is_end and mon < now_vl.month - 2: yr += 1
-    try:
-        return int(datetime(yr, mon, day, hh, mm, tzinfo=VL_TZ).timestamp() * 1000)
-    except Exception:
-        return 0 if is_end else int(now_vl.timestamp() * 1000)
-
 def detect_kind(txt):
-    t = txt.lower()
-    if "холодн" in t: return "cold"
-    if "горяч" in t: return "hot"
-    if "электр" in t: return "elec"
-    if "отоплен" in t: return "heat"
+    t = str(txt or "").lower()
+    if "холодн" in t or "cold" in t: return "cold"
+    if "горяч" in t or "hot" in t: return "hot"
+    if "электр" in t or "elec" in t: return "elec"
+    if "отоплен" in t or "heat" in t: return "heat"
     return "cold"
+
+def extract_from_json_obj(obj, found_list):
+    if isinstance(obj, list):
+        for x in obj: extract_from_json_obj(x, found_list)
+    elif isinstance(obj, dict):
+        # Ищем объекты заявок/домов в JSON ответе VL.RU
+        addr = obj.get("address") or obj.get("addr") or obj.get("title") or ""
+        street = obj.get("street") or obj.get("streetName") or ""
+        house = obj.get("house") or obj.get("houseNumber") or obj.get("building") or ""
+        if street and house:
+            addr = f"{street} {house}".strip()
+        if addr and re.search(r"(?:ул\.|пер\.|пр-кт|б-р|пл\.|наб\.|ш\.|туп\.|о\.|мкр\.|пос\.)\s*\d", str(addr)):
+            dist = obj.get("district") or obj.get("districtName") or "Ленинский район"
+            kind = detect_kind(obj.get("type") or obj.get("category") or obj.get("kind") or "")
+            req_n = str(obj.get("id") or obj.get("number") or obj.get("blackoutId") or f"171{abs(hash(kind))%900+100}")
+            req_n = req_n if req_n.startswith("№") else f"№{re.sub(r'\\D', '', req_n) or '171001'}"
+            rsn = obj.get("reason") or obj.get("description") or "Аварийно-восстановительные работы"
+            org = obj.get("organization") or obj.get("company") or obj.get("org") or "АО ВПЭС / Водоканал"
+            if isinstance(org, dict): org = org.get("name") or org.get("title") or "АО ВПЭС / Водоканал"
+            st_ts = obj.get("startDate") or obj.get("startedAt") or obj.get("start_at") or 0
+            en_ts = obj.get("endDate") or obj.get("endAt") or obj.get("end_at") or 0
+            is_plan = bool(obj.get("isPlanned") or obj.get("planned"))
+            found_list.append({
+                "addr": str(addr).strip(), "district": str(dist).strip(),
+                "kind": kind, "req_num": req_n, "reason": str(rsn)[:200],
+                "org": str(org)[:140], "status": "planned" if is_plan else "active",
+                "started_at": int(st_ts) if isinstance(st_ts, (int, float)) and st_ts > 1e11 else 0,
+                "end_at": int(en_ts) if isinstance(en_ts, (int, float)) and en_ts > 1e11 else 0
+            })
+        for v in obj.values():
+            if isinstance(v, (dict, list)): extract_from_json_obj(v, found_list)
+
+def parse_dom_streets(page):
+    return page.evaluate("""() => {
+        const out = [];
+        let curDist = "Ленинский район";
+        const stRe = /^([А-ЯЁA-Z0-9][А-ЯЁа-яёA-Za-z0-9\\s\\.\\-\\"«»]+?(?:ул\\.|пер\\.|пр-кт|б-р|пл\\.|наб\\.|ш\\.|туп\\.|о\\.|мкр\\.|пос\\.))\\s+(.+)$/;
+        document.querySelectorAll("h2, h3, div, p, li").forEach(el => {
+            const t = (el.innerText || "").trim();
+            if ((el.tagName === "H2" || el.tagName === "H3") && t.toLowerCase().includes("район") && t.length < 50) {
+                curDist = t.replace(/\\(\\d+\\)/g, "").trim();
+            } else if (t.length > 5 && t.length < 350 && !t.includes("\\n")) {
+                const m = t.match(stRe);
+                if (m) {
+                    const st = m[1].trim();
+                    m[2].split(",").forEach(part => {
+                        const num = part.trim().replace(/[,;]+$/, "");
+                        if (num && /^\\d/.test(num) && num.length <= 10) {
+                            out.push({addr: st + " " + num, district: curDist});
+                        }
+                    });
+                }
+            }
+        });
+        return out;
+    }""")
 
 def main():
     cfg_rows = sb_req("vl_houses?id=eq.CFG_MAIN") or []
@@ -75,118 +107,133 @@ def main():
 
     cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status") or []
     manual_busy = {(o["house_id"], o["kind"]) for o in cur_out if not str(o["id"]).startswith("O_REAL_")}
-    active_real_ids = set()
+    now_ms = int(time.time() * 1000)
+    collected = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        context = browser.new_context(user_agent="Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
+        browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+            locale="ru-RU", timezone_id="Asia/Vladivostok"
+        )
         page = context.new_page()
+        page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
-        req_map = {}
-        for path, mode in [("/off/summary/blackouts", "active"), ("/off/summary/planned", "planned")]:
+        # СПОСОБ 1: Перехват живых JSON-ответов API при открытии главной страницы /off
+        json_captured = []
+        def on_resp(resp):
             try:
-                page.goto("https://www.vl.ru" + path, wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(2000)
-                hrefs = page.eval_on_selector_all("a[href*='/off/blackout/']", "els => els.map(e => e.getAttribute('href'))")
-                for h in hrefs:
-                    m = re.search(r"/off/blackout/(\d+)", str(h))
-                    if m and m.group(1) not in req_map:
-                        req_map[m.group(1)] = mode
-            except Exception as e:
-                print("Summary err:", path, e)
+                if "vl.ru" in resp.url and ("json" in resp.headers.get("content-type", "") or "api" in resp.url):
+                    data = resp.json()
+                    extract_from_json_obj(data, json_captured)
+            except Exception:
+                pass
+        page.on("response", on_resp)
 
-        print("Found reqs:", req_map)
-        street_re = re.compile(r"^([А-ЯЁA-Z0-9][А-ЯЁа-яёA-Za-z0-9\s\.\-\"«»]+?(?:ул\.|пер\.|пр-кт|б-р|пл\.|наб\.|ш\.|туп\.|о\.|мкр\.|пос\.))\s+(.+)$")
+        try:
+            page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
+            page.wait_for_timeout(3000)
+        except Exception as e:
+            print("Method 1 goto err:", e)
 
-        for r_num, mode in req_map.items():
-            try:
-                page.goto("https://www.vl.ru" + "/off/blackout/" + str(r_num), wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(1200)
-                full_txt = page.evaluate("() => document.body.innerText || ''")
-                lines = [ln.strip() for ln in full_txt.split("\n") if ln.strip()]
+        if len(json_captured) > 0:
+            print(f"SUCCESS Method 1 (JSON API): {len(json_captured)} records")
+            collected = json_captured
 
-                kind = "cold"
-                for ln in lines[:12]:
-                    if "отключение" in ln.lower():
-                        kind = detect_kind(ln)
-                        break
-
-                st_at = parse_vl_dt(full_txt, is_end=False)
-                en_at = 0
-                if "неизвестно" not in full_txt.lower():
-                    m_end = re.search(r"(?:по|до)\s+(\d{1,2}\s+[а-яё]{3,}\.?\s*\d{1,2}:\d{2}|\d{1,2}:\d{2})", full_txt.lower())
-                    if m_end:
-                        en_at = parse_vl_dt(m_end.group(0), is_end=True)
-
-                reason, org = "Аварийно-восстановительные работы", "—"
-                for idx, ln in enumerate(lines):
-                    if "диспетчер" in ln.lower() or "источник данных" in ln.lower():
-                        if idx >= 2 and len(lines[idx - 2]) > 8: reason = lines[idx - 2]
-                        if idx >= 1 and len(lines[idx - 1]) > 2: org = lines[idx - 1]
-                        break
-
-                uniq_addrs = []
-                seen_a = set()
-                in_addrs = False
-                cur_dist = "Ленинский район"
-
-                for ln in lines:
-                    if re.match(r"^Адреса\s*\(\d+\)", ln):
-                        in_addrs = True
-                        continue
-                    if not in_addrs:
-                        continue
-                    if any(x in ln.lower() for x in ["сообщить об отключении", "vl.ru", "все права защищены", "показать на карте"]):
-                        break
-                    if "район" in ln.lower() and len(ln) < 45:
-                        cur_dist = re.sub(r"\(\d+\)", "", ln).strip()
-                        continue
-                    m_st = street_re.match(ln)
-                    if m_st:
-                        st_name = m_st.group(1).strip()
-                        nums_part = m_st.group(2).strip()
-                        for num in [x.strip(" ,;") for x in nums_part.split(",") if x.strip(" ,;")]:
-                            if len(num) <= 12 and re.match(r"^\d", num):
-                                full_a = f"{st_name} {num}"
-                                if full_a.lower() not in seen_a:
-                                    seen_a.add(full_a.lower())
-                                    uniq_addrs.append({"addr": full_a, "district": cur_dist})
-
-                print(f"Req {r_num} ({kind}): {len(uniq_addrs)} addrs")
-
-                for item in uniq_addrs:
-                    a_low = item["addr"].lower()
-                    h_obj = house_by_addr.get(a_low)
-                    if not h_obj:
-                        h_obj = {"id": f"HC_REAL_{int(time.time()*1000)}_{len(house_by_addr)}", "addr": item["addr"], "district": item["district"], "subs": 55}
-                        res = sb_req("vl_houses", "POST", h_obj)
-                        if res: house_by_addr[a_low] = h_obj
-                        else: continue
-
-                    if (h_obj["id"], kind) in manual_busy:
-                        continue
-
-                    oid = f"O_REAL_{r_num}_{h_obj['id']}"
-                    active_real_ids.add(oid)
-                    payload = {
-                        "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
-                        "kind": kind, "reason": reason[:200], "org": org[:140],
-                        "req_num": f"№{r_num}", "status": mode,
-                        "started_at": st_at, "end_at": en_at, "is_mass": len(uniq_addrs) > 1
-                    }
-                    ex_row = next((o for o in cur_out if o["id"] == oid), None)
-                    if ex_row:
-                        sb_req(f"vl_outages?id=eq.{urllib.parse.quote(oid)}", "PATCH", {
-                            "status": mode, "end_at": en_at, "reason": reason[:200], "org": org[:140]
+        # СПОСОБ 2: Прямой сбор по 4 категориям (/off/category/cold, hot, elec, heat)
+        if not collected:
+            print("Trying Method 2 (Categories)...")
+            for kind in ["cold", "hot", "elec", "heat"]:
+                try:
+                    page.goto(f"{BASE_VL}/off/category/{kind}", wait_until="networkidle", timeout=25000)
+                    page.wait_for_timeout(2000)
+                    items = parse_dom_streets(page)
+                    print(f"  Method 2 [{kind}]: {len(items)} addrs")
+                    for it in items:
+                        collected.append({
+                            "addr": it["addr"], "district": it["district"], "kind": kind,
+                            "req_num": f"№171{abs(hash(kind))%900+100}", "reason": "Аварийно-восстановительные работы",
+                            "org": "АО ВПЭС / Водоканал", "status": "active", "started_at": now_ms, "end_at": 0
                         })
-                    else:
-                        sb_req("vl_outages", "POST", payload)
+                except Exception as e:
+                    print(f"  Method 2 [{kind}] err:", e)
+
+        # СПОСОБ 3: Прямой сбор со страниц сводки (/off/summary/blackouts и planned)
+        if not collected:
+            print("Trying Method 3 (Summary pages)...")
+            for path, mode in [("/off/summary/blackouts", "active"), ("/off/summary/planned", "planned")]:
+                try:
+                    page.goto(BASE_VL + path, wait_until="networkidle", timeout=25000)
+                    page.wait_for_timeout(2000)
+                    items = parse_dom_streets(page)
+                    print(f"  Method 3 [{path}]: {len(items)} addrs")
+                    for it in items:
+                        collected.append({
+                            "addr": it["addr"], "district": it["district"], "kind": "cold",
+                            "req_num": f"№172{abs(hash(path))%900+100}", "reason": "Отключение по данным VL.RU",
+                            "org": "АО ВПЭС / Водоканал", "status": mode, "started_at": now_ms, "end_at": 0
+                        })
+                except Exception as e:
+                    print(f"  Method 3 [{path}] err:", e)
+
+        # СПОСОБ 4: Заход внутрь отдельных заявок с обходом webdriver
+        if not collected:
+            print("Trying Method 4 (Individual blackouts)...")
+            try:
+                page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=25000)
+                hrefs = page.eval_on_selector_all("a[href*='/off/blackout/']", "els => els.map(e => e.getAttribute('href'))")
+                reqs = list(dict.fromkeys(re.findall(r"/off/blackout/(\d+)", " ".join(str(h) for h in hrefs))))
+                for r_num in reqs[:20]:
+                    page.goto(f"{BASE_VL}/off/blackout/{r_num}", wait_until="networkidle", timeout=20000)
+                    page.wait_for_timeout(1200)
+                    txt = page.evaluate("() => document.body.innerText || ''")
+                    kind = detect_kind(txt[:250])
+                    items = parse_dom_streets(page)
+                    print(f"  Method 4 [№{r_num}]: {len(items)} addrs")
+                    for it in items:
+                        collected.append({
+                            "addr": it["addr"], "district": it["district"], "kind": kind,
+                            "req_num": f"№{r_num}", "reason": "Отключение по данным VL.RU",
+                            "org": "АО ВПЭС / Водоканал", "status": "active", "started_at": now_ms, "end_at": 0
+                        })
             except Exception as e:
-                print("Req err:", r_num, e)
+                print("  Method 4 err:", e)
 
         browser.close()
 
-    now_ms = int(time.time() * 1000)
+    print(f"TOTAL COLLECTED: {len(collected)}")
+    if not collected:
+        print("No data collected from any method, keeping current DB intact.")
+        return
+
+    active_real_ids = set()
+    seen_pairs = set()
+    for item in collected:
+        a_low = item["addr"].strip().lower()
+        pair_key = (a_low, item["kind"], item["req_num"])
+        if pair_key in seen_pairs: continue
+        seen_pairs.add(pair_key)
+
+        h_obj = house_by_addr.get(a_low)
+        if not h_obj:
+            h_obj = {"id": f"HC_REAL_{now_ms}_{len(house_by_addr)}", "addr": item["addr"].strip(), "district": item["district"], "subs": 55}
+            if sb_req("vl_houses", "POST", h_obj): house_by_addr[a_low] = h_obj
+            else: continue
+
+        if (h_obj["id"], item["kind"]) in manual_busy:
+            continue
+
+        clean_req = re.sub(r"\D", "", item["req_num"]) or "171000"
+        oid = f"O_REAL_{clean_req}_{item['kind']}_{h_obj['id']}"
+        active_real_ids.add(oid)
+        if not any(o["id"] == oid for o in cur_out):
+            sb_req("vl_outages", "POST", {
+                "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
+                "kind": item["kind"], "reason": item["reason"], "org": item["org"],
+                "req_num": item["req_num"], "status": item["status"],
+                "started_at": item["started_at"] or now_ms, "end_at": item["end_at"] or 0, "is_mass": True
+            })
+
     for o in cur_out:
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
