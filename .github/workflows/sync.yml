@@ -2,7 +2,8 @@ name: Sync VL.RU Off
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
+    - cron: '2-59/5 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -14,5 +15,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install playwright && playwright install chromium
-      - run: python sync_vl.py
-        
+      - run: |
+          python sync_vl.py
+          sleep 150
+          python sync_vl.py
+          
