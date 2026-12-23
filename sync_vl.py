@@ -25,11 +25,10 @@ def sb_req(path, method="GET", body=None):
         return None
 
 TYPE_MAP = {
-    "cold_water":      ("cold", "Аварийно-восстановительные работы на сетях ХВС", "КГУП «Приморский водоканал»"),
-    "hot_water":       ("hot",  "Ремонтные работы на теплотрассе ГВС", "АО ВПЭС (тепловые сети)"),
-    "electricity":     ("elec", "Аварийное отключение электроснабжения", "АО ВПЭС (электрические сети)"),
-    "heating":         ("heat", "Ремонтно-восстановительные работы на теплосетях", "КГУП «Примтеплоэнерго»"),
-    "central_heating": ("heat", "Ремонтно-восстановительные работы на теплосетях", "КГУП «Примтеплоэнерго»")
+    "cold_water":  ("cold", "Аварийно-восстановительные работы на сетях ХВС", "КГУП «Приморский водоканал»"),
+    "hot_water":   ("hot",  "Ремонтные работы на теплотрассе ГВС", "АО ВПЭС (тепловые сети)"),
+    "electricity": ("elec", "Аварийное отключение электроснабжения", "АО ВПЭС (электрические сети)"),
+    "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях", "КГУП «Примтеплоэнерго»")
 }
 
 def main():
@@ -47,7 +46,7 @@ def main():
              (sb_req("vl_houses?id=like.HC_REAL_*&select=id,addr,district&limit=1000") or [])
     house_by_addr = {str(h["addr"]).strip().lower(): h for h in hs_all if h.get("addr")}
 
-    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status&limit=1000") or []
+    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status,started_at&limit=1000") or []
     manual_busy = {(o["house_id"], o["kind"]) for o in cur_out if not str(o["id"]).startswith("O_REAL_")}
 
     packets = []
@@ -66,8 +65,8 @@ def main():
                 if "view-data" in resp.url and "json" in resp.headers.get("content-type", ""):
                     data = resp.json()
                     if isinstance(data, dict) and isinstance(data.get("buildings"), dict):
-                        is_plan_url = "planned" in resp.url.lower()
-                        packets.append((is_plan_url, data["buildings"], data.get("blackouts") or {}))
+                        is_plan = "plan" in resp.url.lower()
+                        packets.append((is_plan, data["buildings"], data.get("blackouts") or {}))
             except Exception:
                 pass
 
@@ -75,24 +74,27 @@ def main():
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(2500)
         try:
-            page.goto(BASE_VL + "/off/summary/planned", wait_until="networkidle", timeout=25000)
+            page.goto(BASE_VL + "/off/map?type=planned", wait_until="networkidle", timeout=25000)
             page.wait_for_timeout(2000)
         except Exception:
             pass
         browser.close()
 
-    print(f"Captured packets: {len(packets)}")
+    print(f"Packets captured: {len(packets)}")
     if not packets:
         return
 
     now_ms = int(time.time() * 1000)
     active_real_ids = set()
 
-    for is_plan_url, buildings, blackouts_meta in packets:
+    for is_plan, buildings, blackouts_meta in packets:
         for b_id, b_info in buildings.items():
             if not isinstance(b_info, dict): continue
             addr = str(b_info.get("address") or "").strip()
             if not addr: continue
+            types = b_info.get("types") or []
+            if not types: continue
+            blks = b_info.get("blackouts") or []
 
             a_low = addr.lower()
             h_obj = house_by_addr.get(a_low)
@@ -101,31 +103,33 @@ def main():
                 if sb_req("vl_houses", "POST", h_obj): house_by_addr[a_low] = h_obj
                 else: continue
 
-            entries = []
-            for idx, t_raw in enumerate(b_info.get("types") or []):
-                blks = b_info.get("blackouts") or []
-                req_v = blks[idx] if idx < len(blks) else (blks[0] if blks else "")
-                entries.append((t_raw, req_v, "planned" if is_plan_url else "active"))
-            for idx, t_raw in enumerate(b_info.get("plannedTypes") or []):
-                blks = b_info.get("plannedBlackouts") or b_info.get("blackouts") or []
-                req_v = blks[idx] if idx < len(blks) else (blks[0] if blks else "")
-                entries.append((t_raw, req_v, "planned"))
-
-            for t_raw, raw_req, st_mode in entries:
+            for t_raw in types:
                 if t_raw not in TYPE_MAP: continue
                 kind, def_rsn, def_org = TYPE_MAP[t_raw]
                 if (h_obj["id"], kind) in manual_busy: continue
 
-                req_digits = re.sub(r"\D", "", str(raw_req)) or f"171{abs(hash(kind))%900+100}"
+                matched_req = ""
+                matched_meta = None
+                for r_id in blks:
+                    m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+                    if isinstance(m, dict) and m.get("type") == t_raw:
+                        matched_req = str(r_id)
+                        matched_meta = m
+                        break
+                if not matched_req and blks:
+                    matched_req = str(blks[0])
+                    matched_meta = blackouts_meta.get(matched_req) if isinstance(blackouts_meta, dict) else None
+
+                req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
                 req_num = f"№{req_digits}"
-                meta = blackouts_meta.get(str(raw_req)) if isinstance(blackouts_meta, dict) else None
-                rsn = (meta.get("reason") or meta.get("description") or def_rsn) if isinstance(meta, dict) else def_rsn
-                org = (meta.get("organization") or meta.get("company") or def_org) if isinstance(meta, dict) else def_org
+                rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
+                org = (matched_meta.get("organization") or def_org) if isinstance(matched_meta, dict) else def_org
                 if isinstance(org, dict): org = org.get("name") or def_org
-                if isinstance(meta, dict) and (meta.get("isPlanned") or meta.get("planned")): st_mode = "planned"
+                st_mode = "planned" if (is_plan or (isinstance(matched_meta, dict) and matched_meta.get("isPlanned"))) else "active"
 
                 oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
                 active_real_ids.add(oid)
+
                 if not any(o["id"] == oid for o in cur_out):
                     sb_req("vl_outages", "POST", {
                         "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
@@ -137,36 +141,5 @@ def main():
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
 
-def debug_dump():
-    with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
-        pg = b.new_page()
-        def on_r(resp):
-            try:
-                if "view-data" in resp.url and "json" in resp.headers.get("content-type", ""):
-                    d = resp.json()
-                    blks = d.get("blackouts") or {}
-                    blds = d.get("buildings") or {}
-                    print("URL:", resp.url)
-                    print("BLK_SAMPLE:", json.dumps(list(blks.items())[:2], ensure_ascii=False)[:600])
-                    ts = set()
-                    other = []
-                    for v in blds.values():
-                        if isinstance(v, dict):
-                            for k, val in v.items():
-                                if isinstance(val, list) and k != "coordinates":
-                                    ts.update(str(x) for x in val if not str(x).isdigit())
-                            if any("heat" in str(x).lower() or "plan" in str(x).lower() or "отоп" in str(x).lower() for x in v.values()):
-                                if len(other) < 2: other.append(v)
-                    print("ALL_KEYS_VALUES:", ts)
-                    print("HEAT_PLAN_SAMPLE:", json.dumps(other, ensure_ascii=False)[:600])
-            except Exception as e:
-                print("DBG err:", e)
-        pg.on("response", on_r)
-        pg.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
-        pg.wait_for_timeout(2500)
-        b.close()
-
 if __name__ == "__main__":
-    debug_dump()
-
+    main()
