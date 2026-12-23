@@ -145,5 +145,80 @@ def main():
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
 
+TYPE_MAP.update({
+    "cold": ("cold", "Аварийно-восстановительные работы на сетях ХВС", "КГУП «Приморский водоканал»"),
+    "hot":  ("hot",  "Ремонтные работы на теплотрассе ГВС", "АО ВПЭС (тепловые сети)"),
+    "elec": ("elec", "Аварийное отключение электроснабжения", "АО ВПЭС (электрические сети)")
+})
+
+_coords_by_addr = {}
+_known_houses = []
+_orig_sb_req = sb_req
+_orig_pw = sync_playwright
+
+def detect_vl_district(addr, coords=None):
+    a_low = str(addr or "").strip().lower()
+    st_pref = " ".join(a_low.split(" ")[:-1]).strip()
+    if st_pref:
+        for h in _known_houses:
+            if not str(h.get("id", "")).startswith("HC_REAL_"):
+                if str(h.get("addr", "")).lower().startswith(st_pref + " ") and h.get("district"):
+                    return h["district"]
+    if coords and len(coords) >= 2:
+        lon, lat = float(coords[0]), float(coords[1])
+        if lat < 43.112 and lon > 131.895: return "Первомайский район"
+        if lon < 131.883 and lat < 43.126: return "Фрунзенский район"
+        if lat >= 43.168: return "Советский район"
+        if lat >= 43.131: return "Первореченский район"
+    return "Ленинский район"
+
+def sb_req(path, method="GET", body=None):
+    if method == "POST" and path == "vl_houses" and isinstance(body, dict):
+        a = body.get("addr", "")
+        body["district"] = detect_vl_district(a, _coords_by_addr.get(a.strip().lower()))
+    res = _orig_sb_req(path, method, body)
+    if method == "GET" and path.startswith("vl_houses") and isinstance(res, list):
+        _known_houses.extend(res)
+    return res
+
+class _PwWrap:
+    def __init__(self): self._cm = _orig_pw()
+    def __enter__(self):
+        p = self._cm.__enter__()
+        orig_launch = p.chromium.launch
+        def launch_wrap(*a, **kw):
+            b = orig_launch(*a, **kw)
+            orig_ctx = b.new_context
+            def ctx_wrap(*ca, **ckw):
+                c = orig_ctx(*ca, **ckw)
+                orig_pg = c.new_page
+                def pg_wrap(*pa, **pkw):
+                    pg = orig_pg(*pa, **pkw)
+                    def cap(resp):
+                        try:
+                            if "view-data" in resp.url:
+                                d = resp.json()
+                                for v in (d.get("buildings") or {}).values():
+                                    if isinstance(v, dict) and v.get("address") and v.get("coordinates"):
+                                        _coords_by_addr[str(v["address"]).strip().lower()] = v["coordinates"]
+                        except Exception: pass
+                    pg.on("response", cap)
+                    return pg
+                c.new_page = pg_wrap
+                return c
+            b.new_context = ctx_wrap
+            return b
+        p.chromium.launch = launch_wrap
+        return p
+    def __exit__(self, *a): return self._cm.__exit__(*a)
+
+sync_playwright = _PwWrap
+
 if __name__ == "__main__":
     main()
+    for h in list(_known_houses):
+        if str(h.get("id", "")).startswith("HC_REAL_"):
+            right_d = detect_vl_district(h.get("addr", ""), _coords_by_addr.get(str(h.get("addr", "")).strip().lower()))
+            if right_d and h.get("district") != right_d:
+                _orig_sb_req(f"vl_houses?id=eq.{urllib.parse.quote(h['id'])}", "PATCH", {"district": right_d})
+                _orig_sb_req(f"vl_outages?house_id=eq.{urllib.parse.quote(h['id'])}", "PATCH", {"district": right_d})
