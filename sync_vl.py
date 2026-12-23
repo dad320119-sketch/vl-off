@@ -27,14 +27,34 @@ def sb_req(path, method="GET", body=None):
         return None
 
 TYPE_MAP = {
-    "cold":        ("cold", "Аварийно-восстановительные работы на сетях ХВС", "КГУП «Приморский водоканал»"),
-    "cold_water":  ("cold", "Аварийно-восстановительные работы на сетях ХВС", "КГУП «Приморский водоканал»"),
-    "hot":         ("hot",  "Ремонтные работы на теплотрассе ГВС", "АО ВПЭС (тепловые сети)"),
-    "hot_water":   ("hot",  "Ремонтные работы на теплотрассе ГВС", "АО ВПЭС (тепловые сети)"),
-    "elec":        ("elec", "Аварийное отключение электроснабжения", "АО ВПЭС (электрические сети)"),
-    "electricity": ("elec", "Аварийное отключение электроснабжения", "АО ВПЭС (электрические сети)"),
-    "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях", "КГУП «Примтеплоэнерго»")
+    "cold":        ("cold", "Аварийно-восстановительные работы на сетях ХВС"),
+    "cold_water":  ("cold", "Аварийно-восстановительные работы на сетях ХВС"),
+    "hot":         ("hot",  "Ремонтные работы на теплотрассе ГВС"),
+    "hot_water":   ("hot",  "Ремонтные работы на теплотрассе ГВС"),
+    "elec":        ("elec", "Аварийное отключение электроснабжения"),
+    "electricity": ("elec", "Аварийное отключение электроснабжения"),
+    "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях")
 }
+
+def extract_orgs(obj, org_by_req, rsn_by_req):
+    if isinstance(obj, list):
+        for x in obj:
+            extract_orgs(x, org_by_req, rsn_by_req)
+    elif isinstance(obj, dict):
+        rid = str(obj.get("id") or obj.get("blackoutId") or obj.get("number") or "")
+        org_raw = obj.get("organization") or obj.get("company") or obj.get("contractor") or obj.get("org") or obj.get("managementCompany") or obj.get("initiator")
+        if isinstance(org_raw, dict):
+            org_raw = org_raw.get("name") or org_raw.get("title") or org_raw.get("shortName")
+        rsn_raw = obj.get("reason") or obj.get("description") or obj.get("cause")
+        digits = re.sub(r"\D", "", rid)
+        if digits:
+            if org_raw and len(str(org_raw).strip()) > 1:
+                org_by_req[digits] = str(org_raw).strip()
+            if rsn_raw and len(str(rsn_raw).strip()) > 3:
+                rsn_by_req[digits] = str(rsn_raw).strip()
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                extract_orgs(v, org_by_req, rsn_by_req)
 
 def detect_district(addr, coords, hs_all):
     a_low = str(addr or "").strip().lower()
@@ -66,10 +86,13 @@ def main():
              (sb_req("vl_houses?id=like.HC_REAL_*&select=id,addr,district&limit=1000") or [])
     house_by_addr = {str(h["addr"]).strip().lower(): h for h in hs_all if h.get("addr")}
 
-    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status,started_at&limit=1000") or []
+    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status,started_at,end_at&limit=1000") or []
     manual_busy = {(o["house_id"], o["kind"]) for o in cur_out if not str(o["id"]).startswith("O_REAL_")}
 
     packets = []
+    org_by_req = {}
+    rsn_by_req = {}
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
         context = browser.new_context(
@@ -83,8 +106,10 @@ def main():
             try:
                 if "view-data" in resp.url and "json" in resp.headers.get("content-type", ""):
                     data = resp.json()
-                    if isinstance(data, dict) and isinstance(data.get("buildings"), dict):
-                        packets.append(("plan" in resp.url.lower(), data["buildings"], data.get("blackouts") or {}))
+                    if isinstance(data, dict):
+                        extract_orgs(data, org_by_req, rsn_by_req)
+                        if isinstance(data.get("buildings"), dict):
+                            packets.append(("plan" in resp.url.lower(), data["buildings"], data.get("blackouts") or {}))
             except Exception:
                 pass
 
@@ -97,30 +122,42 @@ def main():
                 loc = page.locator(f"a:has-text('{label_txt}'), button:has-text('{label_txt}')").first
                 if loc.count() > 0:
                     loc.click(timeout=5000)
-                    page.wait_for_timeout(2500)
+                    page.wait_for_timeout(2000)
             except Exception:
                 pass
 
-        try:
-            extra = page.evaluate("""async () => {
-                const res = [];
-                for (const ep of ['/off/map/view-data/planned', '/off/map/view-data/cold']) {
-                    try {
-                        const r = await fetch(ep);
-                        if (r.ok) res.push({url: ep, data: await r.json()});
-                    } catch(e) {}
-                }
-                return res;
-            }""")
-            for item in (extra or []):
-                d = item.get("data")
-                if isinstance(d, dict) and isinstance(d.get("buildings"), dict):
-                    packets.append(("plan" in item["url"], d["buildings"], d.get("blackouts") or {}))
-        except Exception:
-            pass
+        sample_bids, seen_reqs = [], set()
+        for _, blds, _ in packets:
+            for b_id, b_info in blds.items():
+                if not isinstance(b_info, dict): continue
+                for r in (b_info.get("blackouts") or []):
+                    rs = str(r)
+                    if rs not in seen_reqs:
+                        seen_reqs.add(rs)
+                        sample_bids.append(str(b_id))
+
+        if sample_bids:
+            try:
+                bld_jsons = page.evaluate("""async (bids) => {
+                    const out = [];
+                    for (const bid of bids.slice(0, 35)) {
+                        for (const ep of [`/off/map/view-data/building/${bid}`, `/off/api/building/${bid}`]) {
+                            try {
+                                const r = await fetch(ep);
+                                if (r.ok) { out.push(await r.json()); break; }
+                            } catch(e) {}
+                        }
+                    }
+                    return out;
+                }""", sample_bids)
+                for bj in (bld_jsons or []):
+                    extract_orgs(bj, org_by_req, rsn_by_req)
+            except Exception:
+                pass
 
         browser.close()
 
+    print(f"Packets: {len(packets)}, Orgs found: {len(org_by_req)}")
     if not packets:
         return
 
@@ -152,7 +189,7 @@ def main():
 
             for t_raw in types:
                 if t_raw not in TYPE_MAP: continue
-                kind, def_rsn, def_org = TYPE_MAP[t_raw]
+                kind, def_rsn = TYPE_MAP[t_raw]
                 if (h_obj["id"], kind) in manual_busy: continue
 
                 matched_req, matched_meta = "", None
@@ -167,14 +204,12 @@ def main():
 
                 req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
                 req_num = f"№{req_digits}"
-                rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
-                org = (matched_meta.get("organization") or def_org) if isinstance(matched_meta, dict) else def_org
-                if isinstance(org, dict): org = org.get("name") or def_org
+                rsn = rsn_by_req.get(req_digits) or ((matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn)
+                org = org_by_req.get(req_digits) or "—"
                 st_mode = "planned" if (is_plan or (isinstance(matched_meta, dict) and matched_meta.get("isPlanned"))) else "active"
 
                 oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
                 active_real_ids.add(oid)
-
                 ex_row = next((o for o in cur_out if o["id"] == oid), None)
                 st_ts = ex_row["started_at"] if (ex_row and ex_row.get("started_at")) else now_ms
 
