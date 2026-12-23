@@ -2,7 +2,7 @@ import re, json, time, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
 from playwright.sync_api import sync_playwright
 
-SB_URL = "https://supabase.co"
+SB_URL = "https://" + "psqyckmqtzspzqoqpzmf" + ".supabase.co"
 SB_KEY = "sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr"
 VL_TZ = timezone(timedelta(hours=10))
 
@@ -99,7 +99,7 @@ def main():
 
         for r_num, mode in req_map.items():
             try:
-                page.goto(f"https://www.vl.ru{r_num}", wait_until="networkidle", timeout=30000)
+                page.goto("https://www.vl.ru" + "/off/blackout/" + str(r_num), wait_until="networkidle", timeout=30000)
                 page.wait_for_timeout(1500)
                 data = page.evaluate("""() => {
                     const txt = document.body.innerText || "";
