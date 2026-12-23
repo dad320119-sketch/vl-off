@@ -886,6 +886,32 @@ syncAll=async function(){
     });
   }
 };
+// === АВТО-ЗАКРЫТИЕ ЗАЯВОК БЕЗ УК (МАССОВЫХ И С ПРОЧЕРКОМ «—») В 00:00 ПО ВЛАДИВОСТОКУ ===
+function vlMidnightAfter(ts){
+  let d=new Date(Number(ts||vlNow())+10*3600000);
+  d.setUTCHours(24,0,0,0);
+  return d.getTime()-10*3600000;
+}
+
+const _origRunAutoMidnight=runAutomation;
+runAutomation=async function(){
+  await _origRunAutoMidnight();
+  let now=vlNow(),changed=false;
+  for(let o of outages){
+    if(o.status==="active"){
+      let orgStr=String(o.org||"").trim();
+      let noOrg=(!orgStr||orgStr==="—"||orgStr==="-"||String(o.reason||"").startsWith("Массовое отключение"));
+      if(noOrg){
+        let midTs=vlMidnightAfter(o.started_at);
+        if(now>=midTs){
+          await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"closed",end_at:midTs});
+          o.status="closed";o.end_at=midTs;changed=true;
+        }
+      }
+    }
+  }
+  if(changed)repaint();
+};
 
 </script>
 </body>
