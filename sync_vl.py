@@ -9,11 +9,13 @@ HEADERS_SB = {
     "apikey": SB_KEY,
     "Authorization": "Bearer " + SB_KEY,
     "Content-Type": "application/json",
-    "Prefer": "return=representation"
+    "Prefer": "resolution=merge-duplicates,return=representation"
 }
 
 def sb_req(path, method="GET", body=None):
-    url = SB_URL + "/rest/v1/" + path
+    sep = "&" if "?" in path else "?"
+    full_path = f"{path}{sep}on_conflict=id" if method == "POST" else path
+    url = SB_URL + "/rest/v1/" + full_path
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, headers=HEADERS_SB, method=method)
     try:
@@ -90,7 +92,6 @@ def main():
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(2000)
 
-        # Нажимаем на «плановые» и на «нет холодной воды», чтобы карта подгрузила их JSON
         for label_txt in ["плановые", "нет холодной воды"]:
             try:
                 loc = page.locator(f"a:has-text('{label_txt}'), button:has-text('{label_txt}')").first
@@ -100,7 +101,6 @@ def main():
             except Exception:
                 pass
 
-        # Прямой дозапрос JSON view-data/planned на случай если кнопка не открыла карту
         try:
             extra = page.evaluate("""async () => {
                 const res = [];
@@ -175,12 +175,14 @@ def main():
                 oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
                 active_real_ids.add(oid)
 
-                if not any(o["id"] == oid for o in cur_out):
-                    sb_req("vl_outages", "POST", {
-                        "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
-                        "kind": kind, "reason": str(rsn)[:200], "org": str(org)[:140],
-                        "req_num": req_num, "status": st_mode, "started_at": now_ms, "end_at": 0, "is_mass": True
-                    })
+                ex_row = next((o for o in cur_out if o["id"] == oid), None)
+                st_ts = ex_row["started_at"] if (ex_row and ex_row.get("started_at")) else now_ms
+
+                sb_req("vl_outages", "POST", {
+                    "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
+                    "kind": kind, "reason": str(rsn)[:200], "org": str(org)[:140],
+                    "req_num": req_num, "status": st_mode, "started_at": st_ts, "end_at": 0, "is_mass": True
+                })
 
     for o in cur_out:
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
