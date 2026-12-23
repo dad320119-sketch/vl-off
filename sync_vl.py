@@ -36,6 +36,18 @@ TYPE_MAP = {
     "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях")
 }
 
+def detect_org(kind, reason_txt):
+    r = str(reason_txt or "").lower()
+    if "обслуживающую организацию" in r or "завоздушен" in r or "внутридом" in r or "бойлерн" in r or "стояк" in r:
+        return "Управляющая организация (УК / ТСЖ)"
+    if kind == "cold":
+        return "КГУП «Приморский водоканал»"
+    if kind == "elec":
+        return "МУПВ ВПЭС (электрические сети)"
+    if kind in ("hot", "heat"):
+        return "МУПВ ВПЭС (тепловые сети)"
+    return "—"
+
 def detect_district(addr, coords, hs_all):
     a_low = str(addr or "").strip().lower()
     st_pref = " ".join(a_low.split(" ")[:-1]).strip()
@@ -71,7 +83,6 @@ def main():
 
     buildings = {}
     blackouts_meta = {}
-    org_by_bid = {}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
@@ -95,46 +106,8 @@ def main():
         page.on("response", on_resp)
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(2000)
-
-        # Собираем ссылки на организации с главной страницы и проверяем, какие дома в JSON относятся к каждой организации
-        org_links = page.evaluate("""() => {
-            const res = [];
-            document.querySelectorAll('a').forEach(a => {
-                const href = a.getAttribute('href') || '';
-                const txt = (a.innerText || '').trim().split('\\n')[0].trim();
-                if (href.includes('/off/') && /^(КГУП|МУП|ООО|АО|ТСЖ|ЖСК|ФГБУ|ПАО|ИП)/i.test(txt)) {
-                    res.push({name: txt, href});
-                }
-            });
-            return res;
-        }""")
-
-        for item in (org_links or [])[:15]:
-            org_name = item["name"]
-            m_id = re.search(r"(\d+)", item["href"])
-            if not m_id: continue
-            oid_num = m_id.group(1)
-            try:
-                sub_blds = page.evaluate("""async (oid) => {
-                    for (const ep of [`/off/map/view-data/common?organization=${oid}`, `/off/map/view-data/organization/${oid}`]) {
-                        try {
-                            const r = await fetch(ep);
-                            if (r.ok) {
-                                const d = await r.json();
-                                if (d && d.buildings) return Object.keys(d.buildings);
-                            }
-                        } catch(e) {}
-                    }
-                    return [];
-                }""", oid_num)
-                for b_key in (sub_blds or []):
-                    org_by_bid[str(b_key)] = org_name
-            except Exception:
-                pass
-
         browser.close()
 
-    print(f"Buildings: {len(buildings)}, Org links: {len(org_links or [])}, Mapped bids: {len(org_by_bid)}")
     if not buildings:
         return
 
@@ -181,7 +154,7 @@ def main():
             req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
             req_num = f"№{req_digits}"
             rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
-            org = org_by_bid.get(str(b_id)) or "—"
+            org = detect_org(kind, rsn)
             st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
 
             oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
@@ -191,7 +164,7 @@ def main():
 
             sb_req("vl_outages", "POST", {
                 "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
-                "kind": kind, "reason": str(rsn)[:200], "org": str(org)[:140],
+                "kind": kind, "reason": str(rsn)[:200], "org": org,
                 "req_num": req_num, "status": st_mode, "started_at": st_ts, "end_at": 0, "is_mass": True
             })
 
