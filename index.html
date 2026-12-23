@@ -912,6 +912,37 @@ runAutomation=async function(){
   }
   if(changed)repaint();
 };
+// === УПРАВЛЕНИЕ РЕАЛЬНЫМ ПАРСЕРОМ VL.RU В ДИСПЕТЧЕРСКОЙ И ЗАГРУЗКА ДОМОВ HC_REAL_* ===
+const _origSyncAllReal=syncAll;
+syncAll=async function(){
+  await _origSyncAllReal();
+  let realHs=await sb("vl_houses?id=like.HC_REAL_*&order=id.desc&limit=1000");
+  if(Array.isArray(realHs)&&realHs.length){
+    let seen=new Set(houses.map(x=>String(x.addr||"").trim().toLowerCase()));
+    realHs.forEach(x=>{
+      let k=String(x.addr||"").trim().toLowerCase();
+      if(k&&!seen.has(k)){seen.add(k);houses.push(x);}
+    });
+  }
+};
+
+async function clearRealOutages(){
+  await sb("vl_outages?id=like.O_REAL_*","DELETE");
+  toast("🧹 Реальные заявки VL.RU очищены!");
+  await syncAll();renderDev();
+}
+
+const _origRenderDevReal=renderDev;
+renderDev=function(){
+  _origRenderDevReal();
+  let firstBox=$("mainView").querySelector(".box");
+  if(firstBox&&!$("realSyncBox")){
+    let isOn=(cfg.realSyncOn!==false);
+    let rBox=document.createElement("div");rBox.id="realSyncBox";rBox.className="box";
+    rBox.innerHTML="<div class='row-sb' style='margin-bottom:6px'><div><b>🌐 Реальный парсер VL.RU</b><div style='font-size:12px;color:var(--sub)'>"+(isOn?"Включён (сбор каждые 10 мин.)":"Выключен")+"</div></div><button class='btn' style='width:auto;padding:7px 11px;font-size:12px;background:"+(isOn?"#2e7d32":"#6c757d")+"' onclick='cfg.realSyncOn=(cfg.realSyncOn===false);saveCfg().then(renderDev)'>"+(isOn?"✅ ВКЛ":"⏸️ ВЫКЛ")+"</button></div><button class='btn btn-g' style='padding:7px;font-size:12px' onclick='clearRealOutages()'>🧹 Удалить реальные заявки (O_REAL_)</button>";
+    firstBox.parentNode.insertBefore(rBox,firstBox.nextSibling);
+  }
+};
 
 </script>
 </body>
