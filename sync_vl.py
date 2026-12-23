@@ -48,7 +48,8 @@ def extract_from_json_obj(obj, found_list):
             dist = obj.get("district") or obj.get("districtName") or "Ленинский район"
             kind = detect_kind(obj.get("type") or obj.get("category") or obj.get("kind") or "")
             req_n = str(obj.get("id") or obj.get("number") or obj.get("blackoutId") or f"171{abs(hash(kind))%900+100}")
-            req_n = req_n if req_n.startswith("№") else f"№{re.sub(r'\\D', '', req_n) or '171001'}"
+            digits_only = re.sub(r"\D", "", req_n) or "171001"
+            req_n = req_n if req_n.startswith("№") else ("№" + digits_only)
             rsn = obj.get("reason") or obj.get("description") or "Аварийно-восстановительные работы"
             org = obj.get("organization") or obj.get("company") or obj.get("org") or "АО ВПЭС / Водоканал"
             if isinstance(org, dict): org = org.get("name") or org.get("title") or "АО ВПЭС / Водоканал"
