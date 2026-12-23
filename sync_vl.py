@@ -137,5 +137,36 @@ def main():
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
 
+def debug_dump():
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        pg = b.new_page()
+        def on_r(resp):
+            try:
+                if "view-data" in resp.url and "json" in resp.headers.get("content-type", ""):
+                    d = resp.json()
+                    blks = d.get("blackouts") or {}
+                    blds = d.get("buildings") or {}
+                    print("URL:", resp.url)
+                    print("BLK_SAMPLE:", json.dumps(list(blks.items())[:2], ensure_ascii=False)[:600])
+                    ts = set()
+                    other = []
+                    for v in blds.values():
+                        if isinstance(v, dict):
+                            for k, val in v.items():
+                                if isinstance(val, list) and k != "coordinates":
+                                    ts.update(str(x) for x in val if not str(x).isdigit())
+                            if any("heat" in str(x).lower() or "plan" in str(x).lower() or "отоп" in str(x).lower() for x in v.values()):
+                                if len(other) < 2: other.append(v)
+                    print("ALL_KEYS_VALUES:", ts)
+                    print("HEAT_PLAN_SAMPLE:", json.dumps(other, ensure_ascii=False)[:600])
+            except Exception as e:
+                print("DBG err:", e)
+        pg.on("response", on_r)
+        pg.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
+        pg.wait_for_timeout(2500)
+        b.close()
+
 if __name__ == "__main__":
-    main()
+    debug_dump()
+
