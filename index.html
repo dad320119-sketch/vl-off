@@ -437,7 +437,7 @@ function renderHouse(id){
   if(houseSubTab==="hist"){
     let fTabs=[["all","Все отключения"],["hot","Горячая вода"],["cold","Холодная вода"],["elec","Электричество"],["heat","Отопление"]];
     top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:21px;font-weight:700;margin:14px 0 10px'>История отключений</h2><div class='tabs-line' style='padding-top:0;gap:12px'>"+fTabs.map(t=>"<button class='lnk "+(histCatFilter===t[0]?"tab-a":"")+"' onclick='histCatFilter=\""+t[0]+"\";renderHouse(\""+hObj.id+"\")'>"+t[1]+"</button>").join("")+"</div>";
-    let _tAddr=String(hObj.addr||"").trim().toLowerCase(),_seenH=new Set();let hist=outages.filter(o=>{if(!o||o.status==="planned"||(histCat!=="all"&&o.kind!==histCat))return false;let ok=(o.house_id===hObj.id)||(_tAddr&&String(o.addr||"").trim().toLowerCase()===_tAddr);if(!ok||_seenH.has(o.id))return false;_seenH.add(o.id);return true;}).sort((a,b)=>Number(b.started_at||0)-Number(a.started_at||0));
+    let _tAddr=String(hObj.addr||"").trim().toLowerCase(),_seenH=new Set();let hist=outages.filter(o=>{if(!o||o.status==="planned"||(histCatFilter!=="all"&&o.kind!==histCatFilter))return false;let ok=(o.house_id===hObj.id)||(_tAddr&&String(o.addr||"").trim().toLowerCase()===_tAddr);if(!ok||_seenH.has(o.id))return false;_seenH.add(o.id);return true;}).sort((a,b)=>Number(b.started_at||0)-Number(a.started_at||0)); 
     if(!hist.length){$("mainView").innerHTML=top+"<div class='box'><span style='color:var(--sub)'>Записей пока нет</span></div>";return;}
     hist.forEach(o=>{
       let c=CATS[o.kind]||CATS.cold,isAct=(o.status==="active"),stTs=Number(o.started_at||now),endTs=isAct?0:(Number(o.end_at||0)||(stTs+3600000));
