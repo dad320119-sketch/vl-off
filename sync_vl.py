@@ -155,6 +155,16 @@ def main():
         page.on("response", on_resp)
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1500)
+        cur_sig = json.dumps(sorted([
+            (k, sorted(v.get("types") or []), sorted(str(x) for x in (v.get("blackouts") or [])))
+            for k, v in buildings.items() if isinstance(v, dict) and v.get("types")
+        ]), ensure_ascii=False)
+        if cur_sig == cfg.get("last_vl_sig"):
+            print("VL.RU: изменений нет, пропускаем лишний парсинг и запись!")
+            browser.close()
+            return
+        cfg["last_vl_sig"] = cur_sig
+        sb_req("vl_houses?id=eq.CFG_MAIN", "PATCH", {"district": json.dumps(cfg, ensure_ascii=False)})
 
         page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1500)
