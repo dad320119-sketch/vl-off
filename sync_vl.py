@@ -38,22 +38,31 @@ TYPE_MAP = {
     "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях")
 }
 
-def parse_end_ts(txt):
-    s = str(txt or "")
-    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})", s)
+def parse_vl_ts(txt):
+    s = str(txt or "").strip()
+    if not s:
+        return 0
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})[,\s]+(\d{1,2}):(\d{2})", s)
     if m:
         dt = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)), int(m.group(4)), int(m.group(5)), tzinfo=VL_TZ)
         return int(dt.timestamp() * 1000)
-    months = {"январ":1,"феврал":2,"март":3,"апрел":4,"ма":5,"июн":6,"июл":7,"август":8,"сентябр":9,"октябр":10,"ноябр":11,"декабр":12}
-    m2 = re.search(r"(\d{1,2})\s+([а-яё]+)\s+(?:в\s+)?(\d{1,2}):(\d{2})", s.lower())
+    months = {"янв":1,"фев":2,"мар":3,"апр":4,"мая":5,"май":5,"июн":6,"июл":7,"авг":8,"сен":9,"окт":10,"ноя":11,"дек":12}
+    m2 = re.search(r"(\d{1,2})\s+([а-яё]{3,})[.,\s]+(?:в\s+)?(\d{1,2}):(\d{2})", s.lower())
     if m2:
-        day, mon_s, hh, mm = int(m2.group(1)), m2.group(2), int(m2.group(3)), int(m2.group(4))
-        mon = next((v for k, v in months.items() if mon_s.startswith(k)), 0)
+        day, mon_s, hh, mm = int(m2.group(1)), m2.group(2)[:3], int(m2.group(3)), int(m2.group(4))
+        mon = months.get(mon_s, 0)
         if mon:
             now_vl = datetime.now(VL_TZ)
             dt = datetime(now_vl.year, mon, day, hh, mm, tzinfo=VL_TZ)
             return int(dt.timestamp() * 1000)
     return 0
+
+def parse_time_range(line):
+    s = str(line or "")
+    parts = re.split(r"\s*[—–\-]\s*", s)
+    st_ms = parse_vl_ts(parts[0]) if len(parts) >= 1 else 0
+    en_ms = parse_vl_ts(parts[1]) if len(parts) >= 2 else 0
+    return st_ms, en_ms
 
 def build_my_orgs():
     orgs = {}
@@ -101,7 +110,6 @@ def detect_district(addr, coords, hs_all):
         if lat >= 43.168: return "Советский район"
         if lat >= 43.131: return "Первореченский район"
     return "Ленинский район"
-
 def main():
     cfg_rows = sb_req("vl_houses?id=eq.CFG_MAIN") or []
     cfg = {}
@@ -115,7 +123,9 @@ def main():
     hs_all = sb_req("vl_houses?id=neq.CFG_MAIN&select=id,addr,district&limit=2000") or []
     house_by_addr = {str(h["addr"]).strip().lower(): h for h in hs_all if h.get("addr")}
 
-    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status,started_at,end_at,org,reason&limit=2000") or []
+    cur_out = sb_req("vl_outages?status=in.(active,planned)&select=id,house_id,addr,kind,req_num,status,started_at,end_at,org,reason&limit=2000")
+    if cur_out is None:
+        return
     cur_by_id = {o["id"]: o for o in cur_out}
     manual_busy = {(o["house_id"], o["kind"]) for o in cur_out if not str(o["id"]).startswith("O_REAL_")}
 
@@ -160,8 +170,8 @@ def main():
                     if re.search(r"\d{1,2}:\d{2}", lines[back]):
                         time_line = lines[back]
                         break
-                end_part = time_line.split("—")[-1] if "—" in time_line else (time_line.split("-")[-1] if "-" in time_line else "")
-                summary_info[rq] = {"org": org_cand, "end_ms": parse_end_ts(end_part)}
+                st_ms, en_ms = parse_time_range(time_line)
+                summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
         browser.close()
 
@@ -213,17 +223,18 @@ def main():
             s_info = summary_info.get(req_digits) or {}
             site_rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
             site_org = resolve_org(s_info.get("org", ""), my_orgs)
-            site_end = s_info.get("end_ms") or 0
+            site_st = s_info.get("st_ms") or now_ms
+            site_en = s_info.get("en_ms") or 0
 
             ex = cur_by_id.get(oid)
             if ex:
-                final_st = ex.get("started_at") or now_ms
-                final_en = ex.get("end_at") if int(ex.get("end_at") or 0) > 0 else site_end
+                final_st = ex.get("started_at") if int(ex.get("started_at") or 0) > 0 else site_st
+                final_en = ex.get("end_at") if int(ex.get("end_at") or 0) > 0 else site_en
                 final_rsn = ex.get("reason") or str(site_rsn)[:200]
                 ex_org = str(ex.get("org") or "—")
                 final_org = site_org if ex_org in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") else ex_org
             else:
-                final_st, final_en, final_rsn, final_org = now_ms, site_end, str(site_rsn)[:200], site_org
+                final_st, final_en, final_rsn, final_org = site_st, site_en, str(site_rsn)[:200], site_org
 
             upsert_outages.append({
                 "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
