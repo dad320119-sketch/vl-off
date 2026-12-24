@@ -437,7 +437,7 @@ function renderHouse(id){
   if(houseSubTab==="hist"){
     let fTabs=[["all","Все отключения"],["hot","Горячая вода"],["cold","Холодная вода"],["elec","Электричество"],["heat","Отопление"]];
     top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:21px;font-weight:700;margin:14px 0 10px'>История отключений</h2><div class='tabs-line' style='padding-top:0;gap:12px'>"+fTabs.map(t=>"<button class='lnk "+(histCatFilter===t[0]?"tab-a":"")+"' onclick='histCatFilter=\""+t[0]+"\";renderHouse(\""+hObj.id+"\")'>"+t[1]+"</button>").join("")+"</div>";
-    let hist=outages.filter(o=>o.house_id===hObj.id&&o.status!=="planned"&&(histCatFilter==="all"||o.kind===histCatFilter));
+    let _tAddr=String(hObj.addr||"").trim().toLowerCase(),_seenH=new Set();let hist=outages.filter(o=>{if(!o||o.status==="planned"||(histCat!=="all"&&o.kind!==histCat))return false;let ok=(o.house_id===hObj.id)||(_tAddr&&String(o.addr||"").trim().toLowerCase()===_tAddr);if(!ok||_seenH.has(o.id))return false;_seenH.add(o.id);return true;}).sort((a,b)=>Number(b.started_at||0)-Number(a.started_at||0));
     if(!hist.length){$("mainView").innerHTML=top+"<div class='box'><span style='color:var(--sub)'>Записей пока нет</span></div>";return;}
     hist.forEach(o=>{
       let c=CATS[o.kind]||CATS.cold,isAct=(o.status==="active"),stTs=Number(o.started_at||now),endTs=isAct?0:(Number(o.end_at||0)||(stTs+3600000));
@@ -952,7 +952,7 @@ renderDev=function(){
   const SB_U = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
   const SB_K = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
   const origFetch = window.fetch.bind(window);
-  let memHouses = null, lastLoad = 0;
+  let memHouses = null, lastLoad = 0, archiveClosed = [];
 
   try {
     const c = JSON.parse(localStorage.getItem('vl_all_houses_v1') || 'null');
@@ -974,11 +974,38 @@ renderDev=function(){
       if (part.length < 1000) break;
     }
     if (all.length > 0) {
-      memHouses = all;
-      lastLoad = now;
+      memHouses = all; lastLoad = now;
       try { localStorage.setItem('vl_all_houses_v1', JSON.stringify(all)); } catch(e) {}
     }
     return memHouses || [];
+  }
+
+  function mergeArchive(){
+    if (!archiveClosed.length || typeof outages === 'undefined') return;
+    const map = new Map();
+    outages.forEach(o => { if (o && o.id) map.set(o.id, o); });
+    archiveClosed.forEach(o => { if (o && o.id && !map.has(o.id)) map.set(o.id, o); });
+    outages.length = 0;
+    map.forEach(v => outages.push(v));
+  }
+
+  async function loadArchive(){
+    let all = [];
+    for (let off = 0; off < 3000; off += 1000) {
+      const r = await origFetch(SB_U + '/rest/v1/vl_outages?status=eq.closed&order=started_at.desc', {
+        headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
+      });
+      if (!r.ok) break;
+      const part = await r.json();
+      if (!Array.isArray(part) || !part.length) break;
+      all = all.concat(part);
+      if (part.length < 1000) break;
+    }
+    if (all.length > 0) {
+      archiveClosed = all;
+      mergeArchive();
+      if (typeof curView !== 'undefined' && curView !== 'dev' && typeof repaint === 'function') repaint();
+    }
   }
 
   window.fetch = async function(input, init){
@@ -988,214 +1015,19 @@ renderDev=function(){
 
     if (method === 'GET' && !hasRange && url.includes('/rest/v1/vl_houses') && url.includes('id=neq.CFG_MAIN')) {
       const full = await fetchEveryHouse();
-      if (full.length > 0) {
-        return new Response(JSON.stringify(full), {status: 200, headers: {'Content-Type': 'application/json'}});
-      }
+      if (full.length > 0) return new Response(JSON.stringify(full), {status: 200, headers: {'Content-Type': 'application/json'}});
     }
     if (method !== 'GET' && url.includes('/rest/v1/vl_houses')) { memHouses = null; lastLoad = 0; }
     return origFetch(input, init);
   };
-})();
-</script>
-<script>
-(function(){
-  const _prevRenderHouse = window.renderHouse;
-  window.renderHouse = function(id){
-    const hObj = houses.find(x => x.id === id) || houses[0];
-    if (!hObj) return _prevRenderHouse(id);
 
-    // На самой карточке дома (off) оставляем всё как есть: ссылка "сегодня были отключения" пропадает в 00:00
-    if (typeof houseSubTab === 'undefined' || houseSubTab !== 'hist') {
-      return _prevRenderHouse(id);
-    }
-
-    // Внутри вкладки "История отключений" (hist) показываем ВСЮ историю за все дни (включая вчерашние и заявки робота O_REAL_*)
-    const allClosed = outages.filter(o => o.house_id === hObj.id && o.status === 'closed')
-      .sort((a, b) => Number(b.end_at || b.started_at || 0) - Number(a.end_at || a.started_at || 0));
-
-    const flt = typeof houseHistKind !== 'undefined' ? houseHistKind : 'all';
-    const list = flt === 'all' ? allClosed : allClosed.filter(o => o.kind === flt);
-    const isMy = cfg && cfg.myHouseId === hObj.id;
-
-    let h = `<div class="row-sb" style="margin-bottom:12px">
-      <button class="lnk" onclick="curView='home';curCat=null;repaint()">← На главную</button>
-      <button class="lnk" onclick="setMyHouse('${hObj.id}')">${isMy ? '🏠 Мой дом' : '🏠 Сделать моим домом'}</button>
-    </div>
-    <h2 style="font-size:21px;font-weight:800;margin-bottom:2px">≡ ${esc(hObj.addr)}</h2>
-    <div style="font-size:13px;color:var(--sub);margin-bottom:8px">${esc(hObj.district || '')}</div>
-    <div style="margin-bottom:14px"><span class="sub-pill">${hObj.subs || 55} подписчиков</span></div>
-    <div class="box">
-      <div style="font-size:18px;font-weight:800;margin-bottom:10px">История отключений</div>
-      <div class="tabs-line" style="flex-wrap:wrap;margin-bottom:12px">
-        ${[['all','Все отключения'],['hot','Горячая вода'],['cold','Холодная вода'],['elec','Электричество'],['heat','Отопление']].map(([k,lbl]) =>
-          `<button class="lnk" style="${flt===k?'font-weight:800;color:var(--txt);text-decoration:none':''}" onclick="houseHistKind='${k}';renderHouse('${hObj.id}')">${lbl}</button>`
-        ).join('')}
-      </div>`;
-
-    if (!list.length) {
-      h += `<div style="font-size:13px;color:var(--sub);padding:10px 0">Завершённых отключений пока нет.</div>`;
-    } else {
-      list.forEach(o => {
-        const c = CATS[o.kind] || CATS.cold;
-        const st = Number(o.started_at || 0), en = Number(o.end_at || st);
-        const durMs = Math.max(60000, en - st);
-        const dStr = st ? new Date(st).toLocaleDateString('ru-RU', {timeZone:'Asia/Vladivostok', day:'numeric', month:'short'}) : '';
-        const t1 = st ? vlFmt(st, true) : '';
-        const t2 = en ? vlFmt(en, true) : '';
-        h += `<div style="padding:12px 0;border-top:1px solid var(--brd)">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px">${c.n}</div>
-          <div class="row-sb" style="font-size:13px;font-weight:700;margin-bottom:6px">
-            <span>${dStr} с ${t1} по ${t2}</span>
-            <span>${fmtDurRu(durMs)}</span>
-          </div>
-          <div style="height:5px;background:#ff7043;border-radius:99px;margin-bottom:6px"></div>
-          <div style="font-size:13px;line-height:1.4">${esc(o.reason || '')} (${o.req_num ? `<button class="lnk" onclick="openReq('${esc(o.req_num)}')">${esc(o.req_num)}</button>` : ''})</div>
-          <div style="font-size:12px;color:var(--sub);margin-top:2px">${esc(o.org || '—')}</div>
-        </div>`;
-      });
-    }
-    h += `</div>`;
-    $("mainView").innerHTML = h;
-  };
-})();
-</script>
-<script>
-(function(){
-  const SB_U = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
-  const SB_K = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
-  let archiveClosed = [];
-
-  function mergeToOutages(rows){
-    if (!Array.isArray(rows) || !rows.length || typeof outages === 'undefined') return;
-    const map = new Map();
-    outages.forEach(o => { if (o && o.id) map.set(o.id, o); });
-    rows.forEach(o => { if (o && o.id && !map.has(o.id)) map.set(o.id, o); });
-    outages.length = 0;
-    map.forEach(v => outages.push(v));
-  }
-
-  async function loadAllArchiveClosed(){
-    try {
-      let all = [];
-      for (let off = 0; off < 3000; off += 1000) {
-        const r = await fetch(SB_U + '/rest/v1/vl_outages?status=eq.closed&order=started_at.desc', {
-          headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
-        });
-        if (!r.ok) break;
-        const part = await r.json();
-        if (!Array.isArray(part) || !part.length) break;
-        all = all.concat(part);
-        if (part.length < 1000) break;
-      }
-      if (all.length > 0) {
-        archiveClosed = all;
-        mergeToOutages(all);
-        if (typeof houseSubTab !== 'undefined' && houseSubTab === 'hist' && typeof curHouseId !== 'undefined') {
-          renderHouse(curHouseId);
-        }
-      }
-    } catch(e) {}
-  }
-
-  // Перехватываем клик по номеру заявки №..., чтобы всегда открывалась даже старая архивная заявка
-  const _prevOpenReq = window.openReq;
-  window.openReq = async function(reqNum){
-    const cleanReq = String(reqNum || '').trim();
-    if (cleanReq) {
-      try {
-        const r = await fetch(SB_U + '/rest/v1/vl_outages?req_num=eq.' + encodeURIComponent(cleanReq), {
-          headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K}
-        });
-        if (r.ok) {
-          const rows = await r.json();
-          mergeToOutages(rows);
-        }
-      } catch(e) {}
-    }
-    if (typeof _prevOpenReq === 'function') {
-      return _prevOpenReq(cleanReq);
-    }
-  };
-
-  const _prevRenderHouse = window.renderHouse;
-  window.renderHouse = function(id){
-    const hObj = houses.find(x => x.id === id) || houses[0];
-    if (!hObj || typeof houseSubTab === 'undefined' || houseSubTab !== 'hist') {
-      return _prevRenderHouse(id);
-    }
-
-    const targetAddr = String(hObj.addr || '').trim().toLowerCase();
-    const map = new Map();
-    outages.concat(archiveClosed).forEach(o => {
-      if (!o || o.status !== 'closed') return;
-      const sameId = o.house_id === hObj.id;
-      const sameAddr = targetAddr && String(o.addr || '').trim().toLowerCase() === targetAddr;
-      if (sameId || sameAddr) map.set(o.id, o);
-    });
-
-    const allClosed = Array.from(map.values())
-      .sort((a, b) => Number(b.end_at || b.started_at || 0) - Number(a.end_at || a.started_at || 0));
-
-    const flt = typeof houseHistKind !== 'undefined' ? houseHistKind : 'all';
-    const list = flt === 'all' ? allClosed : allClosed.filter(o => o.kind === flt);
-    const isMy = cfg && cfg.myHouseId === hObj.id;
-
-    let h = `<div class="row-sb" style="margin-bottom:12px">
-      <button class="lnk" onclick="curView='home';curCat=null;repaint()">← На главную</button>
-      <button class="lnk" onclick="setMyHouse('${hObj.id}')">${isMy ? '🏠 Мой дом' : '🏠 Сделать моим домом'}</button>
-    </div>
-    <div style="position:relative;display:inline-block">
-      <h2 style="font-size:21px;font-weight:800;margin-bottom:2px;cursor:pointer" onclick="const m=document.getElementById('histHouseMenu');m.classList.toggle('hidden')">≡ ${esc(hObj.addr)}</h2>
-      <div id="histHouseMenu" class="hidden" style="position:absolute;left:0;top:100%;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:6px 0;min-width:190px;z-index:30">
-        <div style="padding:8px 14px;font-size:14px;cursor:pointer" onclick="houseSubTab='off';renderHouse('${hObj.id}')">Отключения</div>
-        <div style="padding:8px 14px;font-size:14px;font-weight:800;color:var(--lnk);cursor:pointer" onclick="document.getElementById('histHouseMenu').classList.add('hidden')">История отключений</div>
-        <div style="padding:8px 14px;font-size:14px;cursor:pointer" onclick="houseSubTab='info';renderHouse('${hObj.id}')">Информация о доме</div>
-      </div>
-    </div>
-    <div style="font-size:13px;color:var(--sub);margin-bottom:8px">${esc(hObj.district || '')}</div>
-    <div style="margin-bottom:14px"><span class="sub-pill">${hObj.subs || 55} подписчиков</span></div>
-    <div class="box">
-      <div style="font-size:18px;font-weight:800;margin-bottom:10px">История отключений</div>
-      <div class="tabs-line" style="flex-wrap:wrap;margin-bottom:12px">
-        ${[['all','Все отключения'],['hot','Горячая вода'],['cold','Холодная вода'],['elec','Электричество'],['heat','Отопление']].map(([k,lbl]) =>
-          `<button class="lnk" style="${flt===k?'font-weight:800;color:var(--txt);text-decoration:none':''}" onclick="houseHistKind='${k}';renderHouse('${hObj.id}')">${lbl}</button>`
-        ).join('')}
-      </div>`;
-
-    if (!list.length) {
-      h += `<div style="font-size:13px;color:var(--sub);padding:10px 0">Записей пока нет</div>`;
-    } else {
-      list.forEach(o => {
-        const c = CATS[o.kind] || CATS.cold;
-        const st = Number(o.started_at || 0), en = Number(o.end_at || st);
-        const durMs = Math.max(60000, en - st);
-        const dStr = st ? new Date(st).toLocaleDateString('ru-RU', {timeZone:'Asia/Vladivostok', day:'numeric', month:'short'}) : '';
-        const t1 = st ? vlFmt(st, true) : '';
-        const t2 = en ? vlFmt(en, true) : '';
-        const reqEsc = String(o.req_num || '').replace(/'/g, "\\'");
-        h += `<div style="padding:12px 0;border-top:1px solid var(--brd)">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px">${c.n}</div>
-          <div class="row-sb" style="font-size:13px;font-weight:700;margin-bottom:6px">
-            <span>${dStr} с ${t1} по ${t2}</span>
-            <span>${fmtDurRu(durMs)}</span>
-          </div>
-          <div style="height:5px;background:#ff7043;border-radius:99px;margin-bottom:6px"></div>
-          <div style="font-size:13px;line-height:1.4">${esc(o.reason || '')} (${o.req_num ? `<button class="lnk" onclick="openReq('${reqEsc}')">${esc(o.req_num)}</button>` : ''})</div>
-          <div style="font-size:12px;color:var(--sub);margin-top:2px">${esc(o.org || '—')}</div>
-        </div>`;
-      });
-    }
-    h += `</div>`;
-    $("mainView").innerHTML = h;
-  };
-
-  const _prevSyncAll = window.syncAll;
+  const _prevSync = window.syncAll;
   window.syncAll = async function(){
-    if (typeof _prevSyncAll === 'function') await _prevSyncAll();
-    mergeToOutages(archiveClosed);
+    if (typeof _prevSync === 'function') await _prevSync();
+    mergeArchive();
   };
 
-  loadAllArchiveClosed();
-  setInterval(loadAllArchiveClosed, 30000);
+  loadArchive();
+  setInterval(loadArchive, 30000);
 })();
 </script>
