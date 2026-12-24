@@ -995,3 +995,56 @@ renderDev=function(){
   loadAllHouses();
 })();
 </script>
+<script>
+(function(){
+  const box = document.createElement('div');
+  box.id = 'debugSpyBox';
+  box.style.cssText = 'position:fixed;bottom:6px;left:6px;right:6px;max-height:150px;overflow-y:auto;background:rgba(10,14,22,0.94);color:#fde047;border:1px solid #eab308;border-radius:10px;padding:7px 9px;font-family:monospace;font-size:10px;line-height:1.35;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.6)';
+  box.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:4px"><b>🕵️ ДИАГНОСТИКА ДОМОВ (LIVE)</b><span onclick="this.parentNode.parentNode.remove()" style="color:#ef4444;font-weight:bold;cursor:pointer">[X]</span></div><div id="debugSpyLog"></div>';
+  document.body.appendChild(box);
+
+  function logSpy(msg){
+    const el = document.getElementById('debugSpyLog');
+    if (!el) return;
+    const t = new Date().toTimeString().slice(0, 8);
+    const line = document.createElement('div');
+    line.style.borderTop = '1px solid rgba(255,255,255,0.08)';
+    line.style.padding = '2px 0';
+    line.textContent = '[' + t + '] ' + msg;
+    el.insertBefore(line, el.firstChild);
+  }
+
+  // 1. Следим за каждым сетевым запросом к vl_houses
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init){
+    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    const res = await origFetch(input, init);
+    if (url.includes('vl_houses')) {
+      try {
+        const clone = res.clone();
+        const data = await clone.json();
+        const cnt = Array.isArray(data) ? data.length : 'obj';
+        const shortUrl = url.split('/rest/v1/')[1] || url;
+        const range = (init && init.headers && (init.headers.Range || init.headers.range)) || 'без Range';
+        logSpy('FETCH ' + shortUrl + ' (' + range + ') -> вернул ' + cnt + ' шт.');
+      } catch(e) {}
+    }
+    return res;
+  };
+
+  // 2. Следим за изменениями длины массива houses и выбранного дома
+  let lastLen = typeof houses !== 'undefined' ? houses.length : -1;
+  let lastFirst = (typeof houses !== 'undefined' && houses[0]) ? houses[0].addr : '';
+  setInterval(() => {
+    if (typeof houses === 'undefined') return;
+    const curFirst = houses[0] ? houses[0].addr : '';
+    if (houses.length !== lastLen || curFirst !== lastFirst) {
+      logSpy('HOUSES ИЗМЕНИЛСЯ: было ' + lastLen + ' -> стало ' + houses.length + ' | Первый дом: ' + curFirst);
+      lastLen = houses.length;
+      lastFirst = curFirst;
+    }
+  }, 250);
+
+  logSpy('Старт диагностики. Сейчас houses.length = ' + lastLen);
+})();
+</script>
