@@ -355,3 +355,49 @@ if __name__ == "__main__":
 
             if patch_data:
                 sb_req(f"vl_outages?id=eq.{urllib.parse.quote(oid)}", "PATCH", patch_data)
+def _peek_details_from_site(buildings):
+    peeked = {}
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+            ctx = b.new_context(
+                user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+                locale="ru-RU", timezone_id="Asia/Vladivostok"
+            )
+            pg = ctx.new_page()
+            pg.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+
+            pg.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
+            pg.wait_for_timeout(2000)
+            lines = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+            print("=== [ОТЧЁТ СВОДКИ /off/summary/blackouts] ===")
+            print("Всего строк на странице:", len(lines))
+            print("Первые 15 строк:", lines[:15])
+
+            for i, line in enumerate(lines):
+                m_req = re.search(r"№(\d{4,})", line)
+                if m_req:
+                    rq = m_req.group(1)
+                    org_cand = lines[i + 1] if i + 1 < len(lines) else ""
+                    if re.search(r"\d+\s+адрес", org_cand):
+                        org_cand = ""
+                    time_line = ""
+                    for back in range(max(0, i - 4), i):
+                        if re.search(r"\d{1,2}:\d{2}", lines[back]):
+                            time_line = lines[back]
+                            break
+                    end_part = time_line.split("—")[-1] if "—" in time_line else (time_line.split("-")[-1] if "-" in time_line else "")
+                    peeked[rq] = {"org": org_cand, "endTxt": end_part, "fullTime": time_line}
+                    print(f"Найдена №{rq} | УК на сайте: '{org_cand}' | Время: '{time_line}'")
+
+            if not peeked:
+                pg.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
+                pg.wait_for_timeout(1500)
+                links = pg.evaluate("() => Array.from(document.querySelectorAll('a')).map(a => a.getAttribute('href')).filter(h => h && h.includes('/off/'))")
+                print("=== [Сводка пуста! Доступные ссылки на /off/] ===", list(dict.fromkeys(links))[:15])
+
+            b.close()
+    except Exception as e:
+        print("=== [ОШИБКА ПРОВЕРКИ] ===", e)
+    return peeked
+_peek_details_from_site({})
