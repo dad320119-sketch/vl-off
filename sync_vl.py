@@ -401,7 +401,21 @@ def _peek_details_from_site(buildings):
         print("=== [ОШИБКА ПРОВЕРКИ] ===", e)
     return peeked
 _peek_details_from_site({})
+def _smart_exact_org(raw_site, my_orgs):
+    raw = str(raw_site or "").strip()
+    if raw in ("", "-", "–", "нет", "не указана"):
+        return "—"
+    full_clean = re.sub(r'[^а-яёa-z0-9]', '', raw.lower())
+    # 1. Ищем точное совпадение по всем буквам в твоей базе
+    for _, db_name in my_orgs.items():
+        db_clean = re.sub(r'[^а-яёa-z0-9]', '', db_name.lower())
+        if db_clean == full_clean:
+            return db_name
+    # 2. Если точного совпадения нет (например, у тебя МУПВ ВПЭС, а на сайте АО ВПЭС (электрические сети)) — берём оригинал с сайта!
+    return raw[:140]
+
 if __name__ == "__main__":
+    _my_orgs = _build_my_org_dict()
     _peeked = _peek_details_from_site({})
     _rows = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,req_num,org,started_at,end_at&limit=1000") or []
     for o in _rows:
@@ -410,10 +424,9 @@ if __name__ == "__main__":
         if not info: continue
         upd = {}
 
-        raw_org = str(info.get("org") or "").strip()
-        orig_org = "—" if raw_org in ("", "-", "–") else raw_org[:140]
-        if (o.get("org") or "—") in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") and o.get("org") != orig_org:
-            upd["org"] = orig_org
+        best_org = _smart_exact_org(info.get("org", ""), _my_orgs)
+        if (o.get("org") or "—") in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") and o.get("org") != best_org:
+            upd["org"] = best_org
 
         end_ms = _parse_end_ts(info.get("endTxt", ""))
         if end_ms > 0 and int(o.get("end_at") or 0) == 0:
