@@ -947,3 +947,51 @@ renderDev=function(){
 </script>
 </body>
 </html>
+<script>
+(function(){
+  const SB_U = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
+  const SB_K = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
+
+  async function loadAllHouses(){
+    let all = [];
+    for (let off = 0; off < 5000; off += 1000) {
+      const r = await fetch(SB_U + '/rest/v1/vl_houses?id=neq.CFG_MAIN&select=*', {
+        headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
+      });
+      if (!r.ok) break;
+      const part = await r.json();
+      if (!Array.isArray(part) || !part.length) break;
+      all = all.concat(part);
+      if (part.length < 1000) break;
+    }
+    if (all.length > 0 && typeof houses !== 'undefined') {
+      const byAddr = new Map();
+      houses.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
+      all.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
+      houses.length = 0;
+      byAddr.forEach(v => houses.push(v));
+      try { localStorage.setItem('vl_all_houses_v1', JSON.stringify(houses)); } catch(e) {}
+      if (typeof repaint === 'function') repaint();
+    }
+  }
+
+  try {
+    const c = JSON.parse(localStorage.getItem('vl_all_houses_v1') || 'null');
+    if (Array.isArray(c) && c.length && typeof houses !== 'undefined') {
+      const byAddr = new Map();
+      houses.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
+      c.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
+      houses.length = 0;
+      byAddr.forEach(v => houses.push(v));
+    }
+  } catch(e) {}
+
+  const prevSync = window.syncAll;
+  window.syncAll = async function(){
+    if (typeof prevSync === 'function') await prevSync();
+    await loadAllHouses();
+  };
+
+  loadAllHouses();
+})();
+</script>
