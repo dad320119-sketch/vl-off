@@ -173,6 +173,9 @@ def main():
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
 
 
+from datetime import datetime, timezone, timedelta
+VL_TZ = timezone(timedelta(hours=10))
+
 def _norm_org(s):
     s = str(s or "").lower()
     s = re.sub(r'[«»"\'().,\-]', ' ', s)
@@ -181,7 +184,6 @@ def _norm_org(s):
 
 def _build_my_org_dict():
     orgs = {}
-    # 1. Из CFG_MAIN (если там сохранён список УК/организаций)
     cfg_rows = sb_req("vl_houses?id=eq.CFG_MAIN") or []
     if cfg_rows and cfg_rows[0].get("district"):
         try:
@@ -195,8 +197,6 @@ def _build_my_org_dict():
                             orgs[key] = name.strip()
         except Exception:
             pass
-
-    # 2. Из всех твоих ручных (не O_REAL_) заявок в vl_outages
     past = sb_req("vl_outages?id=not.like.O_REAL_*&select=org&limit=1000") or []
     for row in past:
         name = str(row.get("org") or "").strip()
@@ -216,12 +216,28 @@ def _match_org_from_db(scraped_raw, my_orgs):
         for k, full_name in my_orgs.items():
             if k.startswith(prefix) or norm.startswith(k[:4]):
                 return full_name
-    # Если в базе нет, но на сайте есть нормальное название — ставим его
     if len(raw) >= 4 and not raw.isdigit():
         return raw[:140]
     return "—"
 
-def _peek_orgs_from_site(buildings):
+def _parse_end_ts(txt):
+    s = str(txt or "")
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})", s)
+    if m:
+        dt = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)), int(m.group(4)), int(m.group(5)), tzinfo=VL_TZ)
+        return int(dt.timestamp() * 1000)
+    months = {"январ":1,"феврал":2,"март":3,"апрел":4,"ма":5,"июн":6,"июл":7,"август":8,"сентябр":9,"октябр":10,"ноябр":11,"декабр":12}
+    m2 = re.search(r"(\d{1,2})\s+([а-яё]+)\s+(?:в\s+)?(\d{1,2}):(\d{2})", s.lower())
+    if m2:
+        day, mon_s, hh, mm = int(m2.group(1)), m2.group(2), int(m2.group(3)), int(m2.group(4))
+        mon = next((v for k, v in months.items() if mon_s.startswith(k)), 0)
+        if mon:
+            now_vl = datetime.now(VL_TZ)
+            dt = datetime(now_vl.year, mon, day, hh, mm, tzinfo=VL_TZ)
+            return int(dt.timestamp() * 1000)
+    return 0
+
+def _peek_details_from_site(buildings):
     req_to_bid = {}
     for b_id, b_info in buildings.items():
         if not isinstance(b_info, dict): continue
@@ -252,18 +268,27 @@ def _peek_orgs_from_site(buildings):
                             if (!r.ok) continue;
                             const html = await r.text();
                             const doc = new DOMParser().parseFromString(html, 'text/html');
-                            const lines = (doc.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean);
+                            const fullTxt = doc.body.innerText || '';
+                            const lines = fullTxt.split('\\n').map(s => s.trim()).filter(Boolean);
+                            let orgVal = '', endTxt = '';
                             for (let i = 0; i < lines.length; i++) {
                                 if (/^(Организация|Исполнитель|Управляющая|Обслуживающая)/i.test(lines[i])) {
-                                    const val = lines[i].includes(':') ? lines[i].split(':').slice(1).join(':').trim() : (lines[i+1] || '');
-                                    if (val) { out[reqId] = val; break; }
+                                    orgVal = lines[i].includes(':') ? lines[i].split(':').slice(1).join(':').trim() : (lines[i+1] || '');
+                                } else if (!orgVal && /^(ООО|АО|МУП|КГУП|ТСЖ|ЖСК|ФГБУ|ПАО|ИП)\s+/i.test(lines[i]) && lines[i].length < 110) {
+                                    orgVal = lines[i];
                                 }
-                                if (/^(ООО|АО|МУП|КГУП|ТСЖ|ЖСК|ФГБУ|ПАО|ИП)\s+/i.test(lines[i]) && lines[i].length < 110) {
-                                    out[reqId] = lines[i];
-                                    break;
+                                if (/(до\s+\d|окончан|возобновлен|завершен)/i.test(lines[i]) && /\d{1,2}:\d{2}/.test(lines[i])) {
+                                    endTxt = lines[i];
                                 }
                             }
-                            if (out[reqId]) break;
+                            if (!endTxt) {
+                                const mEnd = fullTxt.match(/(?:до|окончание|возобновление)[^\n]{0,40}\d{1,2}:\d{2}/i);
+                                if (mEnd) endTxt = mEnd[0];
+                            }
+                            if (orgVal || endTxt) {
+                                out[reqId] = {org: orgVal, endTxt};
+                                break;
+                            }
                         } catch(e) {}
                     }
                 }
@@ -273,26 +298,60 @@ def _peek_orgs_from_site(buildings):
                 peeked.update(res)
             b.close()
     except Exception as e:
-        print("Peek org err:", e)
+        print("Peek details err:", e)
     return peeked
 
 if __name__ == "__main__":
+    # Запоминаем твои ручные правки на существующих O_REAL_ до запуска main()
+    before_rows = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,house_id,req_num,org,started_at,end_at,reason&limit=1000") or []
+    before_map = {r["id"]: r for r in before_rows}
+
     main()
+
     my_orgs = _build_my_org_dict()
-    print(f"Loaded my DB orgs: {len(my_orgs)}")
-    active_real = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,house_id,req_num,org&limit=1000") or []
-    if active_real:
+    after_rows = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,house_id,req_num,org,started_at,end_at,reason&limit=1000") or []
+    if after_rows:
         blds_fake = {}
-        for o in active_real:
+        for o in after_rows:
             bid = str(o.get("house_id") or "").replace("HC_REAL_", "")
             rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
             if bid.isdigit() and rq:
                 blds_fake[bid] = {"blackouts": [rq]}
-        peeked = _peek_orgs_from_site(blds_fake)
-        print("Peeked from site:", peeked)
-        for o in active_real:
-            rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
-            final_org = _match_org_from_db(peeked.get(rq, ""), my_orgs)
-            if o.get("org") != final_org:
-                sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"org": final_org})
+        peeked = _peek_details_from_site(blds_fake)
+        print("Peeked details:", peeked)
 
+        for o in after_rows:
+            oid = o["id"]
+            old = before_map.get(oid)
+            patch_data = {}
+
+            # Если заявка уже существовала до запуска — сохраняем твои ручные правки времени, причины и УК!
+            if old:
+                if old.get("started_at") and o.get("started_at") != old["started_at"]:
+                    patch_data["started_at"] = old["started_at"]
+                if old.get("reason") and o.get("reason") != old["reason"]:
+                    patch_data["reason"] = old["reason"]
+                if old.get("org") and old["org"] not in ("—", "-", "МУПВ ВПЭС (тепловые сети)", "МУПВ ВПЭС (электрические сети)", "КГУП «Приморский водоканал»"):
+                    patch_data["org"] = old["org"]
+                if old.get("end_at") and int(old["end_at"]) > 0:
+                    patch_data["end_at"] = old["end_at"]
+
+            rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
+            info = peeked.get(rq) or {}
+
+            # Подставляем УК по первым 3-4 буквам из твоей базы, если она ещё не задана вручную
+            if "org" not in patch_data:
+                cur_org = (old.get("org") if old else o.get("org")) or "—"
+                if not old or cur_org in ("—", "-", "МУПВ ВПЭС (тепловые сети)", "МУПВ ВПЭС (электрические сети)", "КГУП «Приморский водоканал»"):
+                    matched_org = _match_org_from_db(info.get("org", ""), my_orgs)
+                    if o.get("org") != matched_org:
+                        patch_data["org"] = matched_org
+
+            # Подставляем время окончания с сайта, если оно ещё 0
+            if "end_at" not in patch_data and int(o.get("end_at") or 0) == 0:
+                end_ms = _parse_end_ts(info.get("endTxt", ""))
+                if end_ms > 0:
+                    patch_data["end_at"] = end_ms
+
+            if patch_data:
+                sb_req(f"vl_outages?id=eq.{urllib.parse.quote(oid)}", "PATCH", patch_data)
