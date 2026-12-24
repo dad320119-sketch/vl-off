@@ -172,5 +172,127 @@ def main():
         if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
 
+
+def _norm_org(s):
+    s = str(s or "").lower()
+    s = re.sub(r'[«»"\'().,\-]', ' ', s)
+    s = re.sub(r'\b(ооо|ао|оао|зао|пао|мупв|муп|кгуп|тсж|жск|фгбу|ип|ук|управляющая|компания|организация)\b', ' ', s)
+    return re.sub(r'\s+', '', s).strip()
+
+def _build_my_org_dict():
+    orgs = {}
+    # 1. Из CFG_MAIN (если там сохранён список УК/организаций)
+    cfg_rows = sb_req("vl_houses?id=eq.CFG_MAIN") or []
+    if cfg_rows and cfg_rows[0].get("district"):
+        try:
+            c = json.loads(cfg_rows[0]["district"])
+            for k in ("orgs", "ukList", "organizations", "companies"):
+                if isinstance(c.get(k), list):
+                    for item in c[k]:
+                        name = item.get("name") if isinstance(item, dict) else str(item)
+                        key = _norm_org(name)
+                        if len(key) >= 3:
+                            orgs[key] = name.strip()
+        except Exception:
+            pass
+
+    # 2. Из всех твоих ручных (не O_REAL_) заявок в vl_outages
+    past = sb_req("vl_outages?id=not.like.O_REAL_*&select=org&limit=1000") or []
+    for row in past:
+        name = str(row.get("org") or "").strip()
+        if name and name not in ("—", "-"):
+            key = _norm_org(name)
+            if len(key) >= 3:
+                orgs[key] = name
+    return orgs
+
+def _match_org_from_db(scraped_raw, my_orgs):
+    raw = str(scraped_raw or "").strip()
+    if not raw or raw in ("—", "-", "–", "нет", "не указана"):
+        return "—"
+    norm = _norm_org(raw)
+    if len(norm) >= 3:
+        prefix = norm[:4] if len(norm) >= 4 else norm[:3]
+        for k, full_name in my_orgs.items():
+            if k.startswith(prefix) or norm.startswith(k[:4]):
+                return full_name
+    # Если в базе нет, но на сайте есть нормальное название — ставим его
+    if len(raw) >= 4 and not raw.isdigit():
+        return raw[:140]
+    return "—"
+
+def _peek_orgs_from_site(buildings):
+    req_to_bid = {}
+    for b_id, b_info in buildings.items():
+        if not isinstance(b_info, dict): continue
+        for r in (b_info.get("blackouts") or []):
+            rs = re.sub(r"\D", "", str(r))
+            if rs and rs not in req_to_bid:
+                req_to_bid[rs] = str(b_id)
+    if not req_to_bid:
+        return {}
+
+    peeked = {}
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+            ctx = b.new_context(
+                user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+                locale="ru-RU", timezone_id="Asia/Vladivostok"
+            )
+            pg = ctx.new_page()
+            pg.goto(BASE_VL + "/off/", wait_until="domcontentloaded", timeout=25000)
+            pg.wait_for_timeout(1200)
+            res = pg.evaluate("""async (pairs) => {
+                const out = {};
+                for (const [reqId, bid] of pairs.slice(0, 25)) {
+                    for (const url of ['/off/house/' + bid, '/off/blackout/' + reqId]) {
+                        try {
+                            const r = await fetch(url);
+                            if (!r.ok) continue;
+                            const html = await r.text();
+                            const doc = new DOMParser().parseFromString(html, 'text/html');
+                            const lines = (doc.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean);
+                            for (let i = 0; i < lines.length; i++) {
+                                if (/^(Организация|Исполнитель|Управляющая|Обслуживающая)/i.test(lines[i])) {
+                                    const val = lines[i].includes(':') ? lines[i].split(':').slice(1).join(':').trim() : (lines[i+1] || '');
+                                    if (val) { out[reqId] = val; break; }
+                                }
+                                if (/^(ООО|АО|МУП|КГУП|ТСЖ|ЖСК|ФГБУ|ПАО|ИП)\s+/i.test(lines[i]) && lines[i].length < 110) {
+                                    out[reqId] = lines[i];
+                                    break;
+                                }
+                            }
+                            if (out[reqId]) break;
+                        } catch(e) {}
+                    }
+                }
+                return out;
+            }""", list(req_to_bid.items()))
+            if isinstance(res, dict):
+                peeked.update(res)
+            b.close()
+    except Exception as e:
+        print("Peek org err:", e)
+    return peeked
+
 if __name__ == "__main__":
     main()
+    my_orgs = _build_my_org_dict()
+    print(f"Loaded my DB orgs: {len(my_orgs)}")
+    active_real = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,house_id,req_num,org&limit=1000") or []
+    if active_real:
+        blds_fake = {}
+        for o in active_real:
+            bid = str(o.get("house_id") or "").replace("HC_REAL_", "")
+            rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
+            if bid.isdigit() and rq:
+                blds_fake[bid] = {"blackouts": [rq]}
+        peeked = _peek_orgs_from_site(blds_fake)
+        print("Peeked from site:", peeked)
+        for o in active_real:
+            rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
+            final_org = _match_org_from_db(peeked.get(rq, ""), my_orgs)
+            if o.get("org") != final_org:
+                sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"org": final_org})
+
