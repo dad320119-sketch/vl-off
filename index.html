@@ -951,11 +951,20 @@ renderDev=function(){
 (function(){
   const SB_U = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
   const SB_K = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
+  const origFetch = window.fetch.bind(window);
+  let memHouses = null, lastLoad = 0;
 
-  async function loadAllHouses(){
+  try {
+    const c = JSON.parse(localStorage.getItem('vl_all_houses_v1') || 'null');
+    if (Array.isArray(c) && c.length > 0) memHouses = c;
+  } catch(e) {}
+
+  async function fetchEveryHouse(){
+    const now = Date.now();
+    if (memHouses && (now - lastLoad) < 10000) return memHouses;
     let all = [];
-    for (let off = 0; off < 5000; off += 1000) {
-      const r = await fetch(SB_U + '/rest/v1/vl_houses?id=neq.CFG_MAIN&select=*', {
+    for (let off = 0; off < 6000; off += 1000) {
+      const r = await origFetch(SB_U + '/rest/v1/vl_houses?id=neq.CFG_MAIN&select=*', {
         headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
       });
       if (!r.ok) break;
@@ -964,87 +973,27 @@ renderDev=function(){
       all = all.concat(part);
       if (part.length < 1000) break;
     }
-    if (all.length > 0 && typeof houses !== 'undefined') {
-      const byAddr = new Map();
-      houses.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
-      all.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
-      houses.length = 0;
-      byAddr.forEach(v => houses.push(v));
-      try { localStorage.setItem('vl_all_houses_v1', JSON.stringify(houses)); } catch(e) {}
-      if (typeof repaint === 'function') repaint();
+    if (all.length > 0) {
+      memHouses = all;
+      lastLoad = now;
+      try { localStorage.setItem('vl_all_houses_v1', JSON.stringify(all)); } catch(e) {}
     }
+    return memHouses || [];
   }
 
-  try {
-    const c = JSON.parse(localStorage.getItem('vl_all_houses_v1') || 'null');
-    if (Array.isArray(c) && c.length && typeof houses !== 'undefined') {
-      const byAddr = new Map();
-      houses.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
-      c.forEach(h => { if (h && h.addr) byAddr.set(h.addr.trim().toLowerCase(), h); });
-      houses.length = 0;
-      byAddr.forEach(v => houses.push(v));
-    }
-  } catch(e) {}
-
-  const prevSync = window.syncAll;
-  window.syncAll = async function(){
-    if (typeof prevSync === 'function') await prevSync();
-    await loadAllHouses();
-  };
-
-  loadAllHouses();
-})();
-</script>
-<script>
-(function(){
-  const box = document.createElement('div');
-  box.id = 'debugSpyBox';
-  box.style.cssText = 'position:fixed;bottom:6px;left:6px;right:6px;max-height:150px;overflow-y:auto;background:rgba(10,14,22,0.94);color:#fde047;border:1px solid #eab308;border-radius:10px;padding:7px 9px;font-family:monospace;font-size:10px;line-height:1.35;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.6)';
-  box.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:4px"><b>🕵️ ДИАГНОСТИКА ДОМОВ (LIVE)</b><span onclick="this.parentNode.parentNode.remove()" style="color:#ef4444;font-weight:bold;cursor:pointer">[X]</span></div><div id="debugSpyLog"></div>';
-  document.body.appendChild(box);
-
-  function logSpy(msg){
-    const el = document.getElementById('debugSpyLog');
-    if (!el) return;
-    const t = new Date().toTimeString().slice(0, 8);
-    const line = document.createElement('div');
-    line.style.borderTop = '1px solid rgba(255,255,255,0.08)';
-    line.style.padding = '2px 0';
-    line.textContent = '[' + t + '] ' + msg;
-    el.insertBefore(line, el.firstChild);
-  }
-
-  // 1. Следим за каждым сетевым запросом к vl_houses
-  const origFetch = window.fetch.bind(window);
   window.fetch = async function(input, init){
     const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const res = await origFetch(input, init);
-    if (url.includes('vl_houses')) {
-      try {
-        const clone = res.clone();
-        const data = await clone.json();
-        const cnt = Array.isArray(data) ? data.length : 'obj';
-        const shortUrl = url.split('/rest/v1/')[1] || url;
-        const range = (init && init.headers && (init.headers.Range || init.headers.range)) || 'без Range';
-        logSpy('FETCH ' + shortUrl + ' (' + range + ') -> вернул ' + cnt + ' шт.');
-      } catch(e) {}
+    const method = (init && init.method ? init.method : 'GET').toUpperCase();
+    const hasRange = init && init.headers && (init.headers.Range || init.headers.range);
+
+    if (method === 'GET' && !hasRange && url.includes('/rest/v1/vl_houses') && url.includes('id=neq.CFG_MAIN')) {
+      const full = await fetchEveryHouse();
+      if (full.length > 0) {
+        return new Response(JSON.stringify(full), {status: 200, headers: {'Content-Type': 'application/json'}});
+      }
     }
-    return res;
+    if (method !== 'GET' && url.includes('/rest/v1/vl_houses')) { memHouses = null; lastLoad = 0; }
+    return origFetch(input, init);
   };
-
-  // 2. Следим за изменениями длины массива houses и выбранного дома
-  let lastLen = typeof houses !== 'undefined' ? houses.length : -1;
-  let lastFirst = (typeof houses !== 'undefined' && houses[0]) ? houses[0].addr : '';
-  setInterval(() => {
-    if (typeof houses === 'undefined') return;
-    const curFirst = houses[0] ? houses[0].addr : '';
-    if (houses.length !== lastLen || curFirst !== lastFirst) {
-      logSpy('HOUSES ИЗМЕНИЛСЯ: было ' + lastLen + ' -> стало ' + houses.length + ' | Первый дом: ' + curFirst);
-      lastLen = houses.length;
-      lastFirst = curFirst;
-    }
-  }, 250);
-
-  logSpy('Старт диагностики. Сейчас houses.length = ' + lastLen);
 })();
 </script>
