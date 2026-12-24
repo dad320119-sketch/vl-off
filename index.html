@@ -997,3 +997,65 @@ renderDev=function(){
   };
 })();
 </script>
+<script>
+(function(){
+  const _prevRenderHouse = window.renderHouse;
+  window.renderHouse = function(id){
+    const hObj = houses.find(x => x.id === id) || houses[0];
+    if (!hObj) return _prevRenderHouse(id);
+
+    // На самой карточке дома (off) оставляем всё как есть: ссылка "сегодня были отключения" пропадает в 00:00
+    if (typeof houseSubTab === 'undefined' || houseSubTab !== 'hist') {
+      return _prevRenderHouse(id);
+    }
+
+    // Внутри вкладки "История отключений" (hist) показываем ВСЮ историю за все дни (включая вчерашние и заявки робота O_REAL_*)
+    const allClosed = outages.filter(o => o.house_id === hObj.id && o.status === 'closed')
+      .sort((a, b) => Number(b.end_at || b.started_at || 0) - Number(a.end_at || a.started_at || 0));
+
+    const flt = typeof houseHistKind !== 'undefined' ? houseHistKind : 'all';
+    const list = flt === 'all' ? allClosed : allClosed.filter(o => o.kind === flt);
+    const isMy = cfg && cfg.myHouseId === hObj.id;
+
+    let h = `<div class="row-sb" style="margin-bottom:12px">
+      <button class="lnk" onclick="curView='home';curCat=null;repaint()">← На главную</button>
+      <button class="lnk" onclick="setMyHouse('${hObj.id}')">${isMy ? '🏠 Мой дом' : '🏠 Сделать моим домом'}</button>
+    </div>
+    <h2 style="font-size:21px;font-weight:800;margin-bottom:2px">≡ ${esc(hObj.addr)}</h2>
+    <div style="font-size:13px;color:var(--sub);margin-bottom:8px">${esc(hObj.district || '')}</div>
+    <div style="margin-bottom:14px"><span class="sub-pill">${hObj.subs || 55} подписчиков</span></div>
+    <div class="box">
+      <div style="font-size:18px;font-weight:800;margin-bottom:10px">История отключений</div>
+      <div class="tabs-line" style="flex-wrap:wrap;margin-bottom:12px">
+        ${[['all','Все отключения'],['hot','Горячая вода'],['cold','Холодная вода'],['elec','Электричество'],['heat','Отопление']].map(([k,lbl]) =>
+          `<button class="lnk" style="${flt===k?'font-weight:800;color:var(--txt);text-decoration:none':''}" onclick="houseHistKind='${k}';renderHouse('${hObj.id}')">${lbl}</button>`
+        ).join('')}
+      </div>`;
+
+    if (!list.length) {
+      h += `<div style="font-size:13px;color:var(--sub);padding:10px 0">Завершённых отключений пока нет.</div>`;
+    } else {
+      list.forEach(o => {
+        const c = CATS[o.kind] || CATS.cold;
+        const st = Number(o.started_at || 0), en = Number(o.end_at || st);
+        const durMs = Math.max(60000, en - st);
+        const dStr = st ? new Date(st).toLocaleDateString('ru-RU', {timeZone:'Asia/Vladivostok', day:'numeric', month:'short'}) : '';
+        const t1 = st ? vlFmt(st, true) : '';
+        const t2 = en ? vlFmt(en, true) : '';
+        h += `<div style="padding:12px 0;border-top:1px solid var(--brd)">
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px">${c.n}</div>
+          <div class="row-sb" style="font-size:13px;font-weight:700;margin-bottom:6px">
+            <span>${dStr} с ${t1} по ${t2}</span>
+            <span>${fmtDurRu(durMs)}</span>
+          </div>
+          <div style="height:5px;background:#ff7043;border-radius:99px;margin-bottom:6px"></div>
+          <div style="font-size:13px;line-height:1.4">${esc(o.reason || '')} (${o.req_num ? `<button class="lnk" onclick="openReq('${esc(o.req_num)}')">${esc(o.req_num)}</button>` : ''})</div>
+          <div style="font-size:12px;color:var(--sub);margin-top:2px">${esc(o.org || '—')}</div>
+        </div>`;
+      });
+    }
+    h += `</div>`;
+    $("mainView").innerHTML = h;
+  };
+})();
+</script>
