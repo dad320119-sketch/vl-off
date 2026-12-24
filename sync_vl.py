@@ -418,3 +418,23 @@ if __name__ == "__main__":
             if end_ms > 0: upd["end_at"] = end_ms
         if upd:
             sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", upd)
+if __name__ == "__main__":
+    _peeked = _peek_details_from_site({})
+    _rows = sb_req("vl_outages?id=like.O_REAL_*&status=in.(active,planned)&select=id,req_num,org,started_at,end_at&limit=1000") or []
+    for o in _rows:
+        rq = re.sub(r"\D", "", str(o.get("req_num") or ""))
+        info = _peeked.get(rq)
+        if not info: continue
+        upd = {}
+
+        raw_org = str(info.get("org") or "").strip()
+        orig_org = "—" if raw_org in ("", "-", "–") else raw_org[:140]
+        if (o.get("org") or "—") in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") and o.get("org") != orig_org:
+            upd["org"] = orig_org
+
+        end_ms = _parse_end_ts(info.get("endTxt", ""))
+        if end_ms > 0 and int(o.get("end_at") or 0) == 0:
+            upd["end_at"] = end_ms
+
+        if upd:
+            sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", upd)
