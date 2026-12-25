@@ -213,12 +213,12 @@ def main():
             house_by_addr[a_low] = h_obj
             new_houses.append(h_obj)
 
-            all_t = list(types)
         for r_id in blks:
             m_tmp = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-            if isinstance(m_tmp, dict) and m_tmp.get("type") and m_tmp.get("type") not in all_t:
-                all_t.append(m_tmp.get("type"))
-        for t_raw in all_t:
+            if isinstance(m_tmp, dict) and m_tmp.get("type") and m_tmp.get("type") not in types:
+                types.append(m_tmp.get("type"))
+        for t_raw in types:
+
             t_low = str(t_raw or "").lower()
             if t_raw in TYPE_MAP:
                 kind, def_rsn = TYPE_MAP[t_raw]
