@@ -213,10 +213,21 @@ def main():
             house_by_addr[a_low] = h_obj
             new_houses.append(h_obj)
 
-        for t_raw in types:
-            if t_raw not in TYPE_MAP: continue
-            kind, def_rsn = TYPE_MAP[t_raw]
+            all_t = list(types)
+        for r_id in blks:
+            m_tmp = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+            if isinstance(m_tmp, dict) and m_tmp.get("type") and m_tmp.get("type") not in all_t:
+                all_t.append(m_tmp.get("type"))
+        for t_raw in all_t:
+            t_low = str(t_raw or "").lower()
+            if t_raw in TYPE_MAP:
+                kind, def_rsn = TYPE_MAP[t_raw]
+            elif any(w in t_low for w in ("el", "power", "light", "свет", "электр")):
+                kind, def_rsn = "el", "Аварийное погашение на сети электроснабжения"
+            else:
+                continue
             if (h_obj["id"], kind) in manual_busy: continue
+
 
             matched_req, matched_meta = "", None
             for r_id in blks:
