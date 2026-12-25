@@ -1419,3 +1419,118 @@ syncCloud = async function(man=false){
 };
 syncCloud(false);
 </script>
+<script>
+// 1. Надёжное сохранение CFG_MAIN в Supabase без on_conflict (чтобы новости, соседи и УК сохранялись для всех навсегда)
+saveCfg = async function(){
+  const payload = {addr:'CFG_MAIN', district:JSON.stringify(cfg)};
+  const rPatch = await fetch(SB_URL + '/rest/v1/vl_houses?id=eq.CFG_MAIN', {
+    method:'PATCH', headers:H_SB, body:JSON.stringify(payload)
+  });
+  const txt = await rPatch.text();
+  if (!rPatch.ok || txt === '[]') {
+    await fetch(SB_URL + '/rest/v1/vl_houses', {
+      method:'POST', headers:H_SB, body:JSON.stringify(Array.of(Object.assign({id:'CFG_MAIN'}, payload)))
+    });
+  }
+};
+
+// 2. Автоматическое сжатие фото при загрузке новости с телефона
+readNewsFile = function(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const maxW = 720, scale = img.width > maxW ? maxW / img.width : 1;
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      $('nImgUrl').value = c.toDataURL('image/jpeg', 0.72);
+      toast('🖼️ Фото сжато и готово к публикации');
+    };
+    img.src = r.result;
+  };
+  r.readAsDataURL(f);
+};
+
+// 3. Живые автоматические жалобы ботов с суточным ритмом Владивостока
+runSmartBots = async function(){
+  if (!cfg.botsOn || !houses.length) return;
+  const h = vlHour();
+  if (h >= 3 && h <= 5) return;
+  const now = Date.now();
+  const lastBot = Number(cfg.lastBotAt || 0);
+  const gapMin = (h >= 14 && h <= 16) ? 6 : ((h >= 10 && h <= 18) ? 12 : ((h >= 7 && h <= 22) ? 25 : 45));
+  if (now - lastBot < gapMin * 60000) return;
+
+  cfg.lastBotAt = now;
+  const act = outages.filter(o=>o.status==='active');
+  const pool = act.length ? act : houses;
+  const batchCnt = (h >= 14 && h <= 16) ? 3 : ((h >= 9 && h <= 20) ? 2 : 1);
+  const names = Array.of('@alex_vl','@marina25','@dima_dv','@olga_vdk','@sergey_125','@irina_vl','@artem_dv','@max_vl');
+  const msgs = Array.of('Подтверждаю, по адресу нет подачи!','Когда ориентировочно вернут?','В соседнем подъезде тоже отключили.','Только что пропало, проверили.');
+  const newReps = Array.from({length:batchCnt}, (_, i) => {
+    const pick = pool[Math.floor(Math.random()*pool.length)];
+    const kind = pick.kind || Array.of('hot','cold','el','heat')[Math.floor(Math.random()*4)];
+    return {
+      id:'R_BOT_'+now+'_'+i, addr:pick.addr, kind,
+      user_name:names[(i + Math.floor(Math.random()*names.length)) % names.length],
+      comment:msgs[Math.floor(Math.random()*msgs.length)],
+      status:'new', is_bot:true, created_at:now - i*45000
+    };
+  });
+  await fetch(SB_URL + '/rest/v1/vl_reports', {method:'POST', headers:H_SB, body:JSON.stringify(newReps)});
+  reports = newReps.concat(reports);
+  await saveCfg();
+};
+
+// 4. Автоматическое «нет по соседству» в карточке дома (по улице ±12 номеров + ручные соседи)
+function getAutoNeighbors(addr){
+  const res = new Set((cfg.neighbors && cfg.neighbors[addr]) || Array.of());
+  const m = String(addr||'').match(/^(.+?)\s+(\d+)/);
+  if (m) {
+    const st = m[1].toLowerCase(), num = parseInt(m[2], 10);
+    houses.forEach(h => {
+      if (!h.addr || h.addr === addr) return;
+      const hm = String(h.addr).match(/^(.+?)\s+(\d+)/);
+      if (hm && hm[1].toLowerCase() === st && Math.abs(parseInt(hm[2], 10) - num) <= 12) res.add(h.addr);
+    });
+  }
+  return Array.from(res);
+}
+
+const _origPaintHouseNeigh = paintHouse;
+paintHouse = function(){
+  _origPaintHouseNeigh();
+  const addr = curAddr;
+  const app = $('app'); if (!app) return;
+  const neighList = getAutoNeighbors(addr);
+  if (!neighList.length) return;
+  const actHere = outages.filter(o => o.addr === addr && o.status === 'active');
+
+  Array.of('cold','hot','el','heat').forEach(k => {
+    if (actHere.some(o=>o.kind===k)) return;
+    const nhList = outages.filter(o => o.status === 'active' && o.kind === k && neighList.includes(o.addr));
+    if (!nhList.length) return;
+    const byReq = {};
+    nhList.forEach(o => {
+      const rq = o.req_num || o.id;
+      byReq[rq] = byReq[rq] || {o, addrs:Array.of()};
+      if (!byReq[rq].addrs.includes(o.addr)) byReq[rq].addrs.push(o.addr);
+    });
+    const rowsHtml = Object.values(byReq).map(g => {
+      const links = g.addrs.map(a => '<button class="lnk" onclick="openHouse(\''+esc(a)+'\')">'+esc(a)+'</button>').join(', ');
+      return '<div style="font-size:13px;margin-top:4px">нет по соседству ' + normBadge(g.o) + '<div style="margin-top:2px">' + links + '</div></div>';
+    }).join('');
+
+    app.querySelectorAll('b').forEach(b => {
+      if (b.textContent.trim() === KM[k].n && !b.parentElement.parentElement.innerHTML.includes('нет по соседству')) {
+        const box = b.parentElement.parentElement;
+        const okTxt = box.querySelector('div[style*="работает штатно"]');
+        if (okTxt) okTxt.remove();
+        box.insertAdjacentHTML('beforeend', rowsHtml);
+      }
+    });
+  });
+};
+</script>
