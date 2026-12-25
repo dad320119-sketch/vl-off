@@ -1043,3 +1043,49 @@ syncCloud = async function(man=false){
   if (man) toast('✅ Данные обновлены');
 };
 </script>
+<script>
+const ORG_DETAILS = {
+  'впэс': 'Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно):<br><a class="lnk-plain" href="tel:+74232362773">+7 (423) 236-27-73</a><br><a class="lnk-plain" href="tel:+74232362873">+7 (423) 236-28-73</a><br><br>Диспетчерская электросетей Центрального района (с 8:00~17:00): <a class="lnk-plain" href="tel:+74232457217">+7 (423) 245-72-17</a><br>Диспетчерская электросетей Восточного района (с 8:00~17:00): <a class="lnk-plain" href="tel:+74232639107">+7 (423) 263-91-07</a><br>Диспетчерская электросетей Северного района (с 8:00~17:00): <a class="lnk-plain" href="tel:+74232360387">+7 (423) 236-03-87</a><br>Диспетчерская электросетей Океанского района (с 8:00~17:00): <a class="lnk-plain" href="tel:+74232387985">+7 (423) 238-79-85</a><br>Диспетчерская электросетей о. Попов, о. Рейнеке: <a class="lnk-plain" href="tel:+74232620040">+7 (423) 262-00-40</a>',
+  'оборонэнерго': 'Приёмная: <a class="lnk-plain" href="tel:+74232417030">+7 (423) 241-70-30</a><br>Аварийно-диспетчерская служба: <a class="lnk-plain" href="tel:+74232417081">+7 (423) 241-70-81</a>',
+  'дрск': 'Единый контакт-центр: <a class="lnk-plain" href="tel:88001000397">8-800-100-03-97</a><br>Оперативно-диспетчерская служба: <a class="lnk-plain" href="tel:+74232406840">+7 (423) 240-68-40</a>',
+  'водоканал': 'Круглосуточная диспетчерская служба: <a class="lnk-plain" href="tel:+74232005777">+7 (423) 200-5-777</a>',
+  'примтепло': 'Диспетчерская служба: <a class="lnk-plain" href="tel:+74232467222">+7 (423) 246-72-22</a>',
+  'дгк': 'Диспетчерская тепловых сетей: <a class="lnk-plain" href="tel:+74232796000">+7 (423) 279-60-00</a>'
+};
+
+let repBoxOpen = false;
+const _origPaintHouse = paintHouse;
+paintHouse = function(){
+  _origPaintHouse();
+  const app = $('app');
+  if (!app) return;
+
+  // 1. Прячем телефоны под кликабельное название известной организации (для своих УК без номеров не показываем)
+  app.querySelectorAll('div').forEach(d => {
+    if (d.children.length === 1 && d.querySelector('a[href^="tel:"]') && d.textContent.trim().startsWith('📞')) {
+      const orgDiv = d.previousElementSibling;
+      const orgTxt = orgDiv ? orgDiv.textContent.trim() : '';
+      const key = Object.keys(ORG_DETAILS).find(k => orgTxt.toLowerCase().includes(k));
+      if (key && orgDiv) {
+        const uid = 'orgInfo_' + Math.random().toString(36).slice(2,7);
+        orgDiv.innerHTML = '<button class="lnk" style="font-size:12px" onclick="const el=$(\''+uid+'\');el.classList.toggle(\'hidden\')">'+esc(orgTxt)+'</button>' +
+          '<div id="'+uid+'" class="hidden" style="margin-top:6px;padding:8px;border-radius:8px;background:var(--pill);font-size:12px;line-height:1.5;color:var(--txt);font-weight:400">'+ORG_DETAILS[key]+'</div>';
+      }
+      d.remove();
+    }
+  });
+
+  // 2. Сворачиваем блок «Сообщите, если у вас что-то отключили или включили» в кнопку
+  const cards = app.querySelectorAll('.card');
+  const repCard = cards[2];
+  if (repCard && repCard.textContent.includes('Сообщите, если у вас')) {
+    const inner = repCard.innerHTML;
+    repCard.innerHTML =
+      '<button class="btn b-gray" style="width:100%;justify-content:space-between" onclick="repBoxOpen=!repBoxOpen;paintHouse()">' +
+        '<span>📢 Сообщите, если у вас что-то отключили или включили</span>' +
+        '<span>' + (repBoxOpen ? '▲' : '▼') + '</span>' +
+      '</button>' +
+      '<div style="display:' + (repBoxOpen ? 'block' : 'none') + ';margin-top:10px">' + inner + '</div>';
+  }
+};
+</script>
