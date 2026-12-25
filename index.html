@@ -1564,7 +1564,7 @@ publishNews = async function(){
   const post = {
     id:'R_NEWS_'+Date.now(), addr:title, kind:'news',
     user_name:'@Developer • ЦУП', comment:JSON.stringify({text, img}),
-    status:'news_post', is_bot:false, created_at:Date.now()
+    status:'news_post', created_at:Date.now()
   };
   const res = await fetch(SB_URL + '/rest/v1/vl_reports', {
     method:'POST', headers:H_SB, body:JSON.stringify(Array.of(post))
