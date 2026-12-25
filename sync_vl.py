@@ -223,7 +223,7 @@ def main():
             if t_raw in TYPE_MAP:
                 kind, def_rsn = TYPE_MAP[t_raw]
             elif any(w in t_low for w in ("el", "power", "light", "свет", "электр")):
-                kind, def_rsn = "el", "Аварийное погашение на сети электроснабжения"
+                kind, def_rsn = "elec", "Аварийное погашение на сети электроснабжения"
             else:
                 continue
             if (h_obj["id"], kind) in manual_busy: continue
