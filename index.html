@@ -1057,29 +1057,3 @@ renderDev=function(){
       }
     }
   }, true);
-
-  // Следим за перерисовкой карточки дома и не даём сбросить адрес на "Калинина"
-  const obs = new MutationObserver(function(){
-    if (guardActive || !lockedAddr) return;
-    const app = document.getElementById('app') || document.body;
-    const hdr = app.querySelector('h1, h2, .house-title, [data-house-addr]');
-    if (!hdr) return;
-    const shown = (hdr.textContent || '').trim();
-    // Если открыта карточка дома (видна кнопка возврата "←" или заголовок адреса), но адрес сбросился на другой
-    const isHouseView = /←|Назад|Сводка по дому|История отключений/i.test(app.innerText || '');
-    if (isHouseView && shown && shown !== lockedAddr && /(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)/i.test(shown)) {
-      guardActive = true;
-      try {
-        if (typeof window.openHouse === 'function') window.openHouse(lockedAddr);
-        else if (typeof window.openAddr === 'function') window.openAddr(lockedAddr);
-        else if (typeof window.selectAddr === 'function') window.selectAddr(lockedAddr);
-        else hdr.textContent = lockedAddr;
-      } finally {
-        setTimeout(() => { guardActive = false; }, 120);
-      }
-    }
-  });
-
-  obs.observe(document.body, {childList: true, subtree: true});
-})();
-</script>
