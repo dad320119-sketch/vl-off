@@ -782,3 +782,235 @@ setInterval(()=>syncCloud(false), 20000);
 </script>
 </body>
 </html>
+<script>
+function paintDev(){
+  if (!isDev()) return goHome();
+  const orgOpts = KNOWN_ORGS.map(x=>x.name).concat(cfg.customOrgs||Array.of()).map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
+  const hOpts = houses.slice(0,300).map(h=>'<option value="'+esc(h.addr)+'">'+esc(h.addr)+'</option>').join('');
+  const dOpts = Array.of('Ленинский район','Первореченский район','Первомайский район','Советский район','Фрунзенский район').map(d=>'<option value="'+d+'">'+d+'</option>').join('');
+
+  const byReq = {};
+  outages.filter(o=>o.status==='active'||o.status==='planned').forEach(o => {
+    const k = o.req_num || o.id;
+    byReq[k] = byReq[k] || Object.assign({}, o, {items:Array.of()});
+    byReq[k].items.push(o);
+  });
+  const reqList = Object.values(byReq);
+  const totalOutHomes = reqList.reduce((acc, r) => acc + r.items.length, 0);
+
+  const reqCards = reqList.slice(0,25).map(r => {
+    const chips = r.items.map(it => '<span class="chip">'+esc(it.addr)+' <button class="lnk" style="color:#dc2626" onclick="closeSingleHouseOutage(\''+it.id+'\')">×</button></span>').join('');
+    return '<div style="border:1px solid var(--brd);border-radius:10px;padding:9px;margin-top:8px">' +
+      '<div class="row-sb"><b>'+(KM[r.kind]||KM.el).n+' ('+esc(r.req_num||r.id)+')</b><span style="font-size:11px;color:var(--mut)">'+r.items.length+' д.</span></div>' +
+      '<div style="font-size:12px;color:var(--mut);margin:3px 0">'+esc(r.org||'')+' • '+esc(r.reason||'')+'</div>' +
+      '<div style="margin:5px 0">'+chips+'</div>' +
+      '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+        '<button class="btn b-blue" style="padding:5px 8px;font-size:11px" onclick="addHouseToReq(\''+esc(r.req_num||r.id)+'\')">+ Дома</button>' +
+        '<button class="btn b-amber" style="padding:5px 8px;font-size:11px" onclick="openEditReqModal(\''+esc(r.req_num||r.id)+'\')">✏️ Изменить</button>' +
+        '<button class="btn b-red" style="padding:5px 8px;font-size:11px" onclick="closeWholeReq(\''+esc(r.req_num||r.id)+'\')">🔒 Закрыть всю заявку</button>' +
+      '</div></div>';
+  }).join('') || '<div style="font-size:12px;color:var(--mut)">Активных заявок нет</div>';
+
+  const openReps = reports.filter(r=>r.status==='new'||r.status==='restore_req');
+  const repCards = openReps.slice(0,25).map(r => {
+    const isOn = r.status === 'restore_req';
+    return '<div style="border:1px solid var(--brd);border-radius:10px;padding:9px;margin-top:7px">' +
+      '<div class="row-sb"><b>'+esc(r.addr)+'</b><span class="chip">'+(KM[r.kind]||KM.el).n+'</span></div>' +
+      '<div style="font-size:12px;margin:4px 0">'+esc(r.user_name||'')+': '+esc(r.comment)+'</div>' +
+      (isOn
+        ? '<div style="display:flex;gap:5px"><button class="btn b-green" style="flex:1;padding:6px;font-size:12px" onclick="resolveOnRep(\''+r.id+'\',\''+esc(r.addr)+'\',\''+r.kind+'\',true)">✅ Включение подтвердилось</button><button class="btn b-red" style="flex:1;padding:6px;font-size:12px" onclick="resolveOnRep(\''+r.id+'\',\''+esc(r.addr)+'\',\''+r.kind+'\',false)">❌ Включение не подтвердилось</button></div>'
+        : '<div style="display:flex;gap:5px"><button class="btn b-blue" style="flex:1;padding:6px;font-size:12px" onclick="fillReqFromRep(\''+esc(r.addr)+'\',\''+r.kind+'\',\''+r.id+'\')">📋 Открыть заявку</button><button class="btn b-red" style="flex:1;padding:6px;font-size:12px" onclick="rejectOffRep(\''+r.id+'\')">❌ Отключение не подтвердилось</button></div>'
+      )+'</div>';
+  }).join('') || '<div style="font-size:12px;color:var(--mut)">Нет новых жалоб</div>';
+
+  const nowIso = new Date(Date.now() + 10*3600000).toISOString().slice(0,16);
+
+  $('app').innerHTML =
+    '<div class="row-sb" style="margin-bottom:8px"><button class="lnk" onclick="goHome()">← На главную</button><b>🛠️ Диспетчерская (@Developer)</b></div>' +
+    '<div class="card"><div class="row-sb" style="margin-bottom:6px"><span>♨️ Сезон отопления:</span><button class="btn '+(cfg.heatingSeason?'b-amber':'b-gray')+'" style="padding:5px 10px" onclick="cfg.heatingSeason=!cfg.heatingSeason;saveCfg();paintDev()">'+(cfg.heatingSeason?'☀️ Убрать (Лето)':'🔥 Включить (Зима)')+'</button></div>' +
+    '<div class="row-sb"><span>🌐 Реальный парсер VL.RU:</span><div style="display:flex;gap:5px"><button class="btn '+(cfg.realSyncOn?'b-green':'b-gray')+'" style="padding:5px 10px" onclick="cfg.realSyncOn=!cfg.realSyncOn;saveCfg();paintDev()">'+(cfg.realSyncOn?'✓ ВКЛ':'✕ ВЫКЛ')+'</button><button class="btn b-red" style="padding:5px 9px" onclick="delRealOutages()">🧹 Удалить O_REAL</button></div></div></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:7px">🤖 Управление ботами</h3>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
+        '<button class="btn b-blue" style="font-size:12px" onclick="botMassOutage()">🚨 Авария ботов (1–5 д.)</button>' +
+        '<button class="btn b-gray" style="font-size:12px" onclick="botMassReports()">📩 Жалобы ботов</button>' +
+        '<button class="btn b-gray" style="font-size:12px" onclick="botCloseAll()">🔒 Закрыть все ботов</button>' +
+        '<button class="btn b-red" style="font-size:12px" onclick="botClearSpam()">🧹 Удалить спам ботов</button>' +
+      '</div></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:6px">📰 Опубликовать новость (с фото)</h3>' +
+      '<input id="nTitle" placeholder="Заголовок новости"><textarea id="nText" rows="2" style="margin-top:6px" placeholder="Текст новости..."></textarea>' +
+      '<div style="display:flex;gap:6px;margin-top:6px"><input id="nImgUrl" placeholder="Ссылка на фото или файл →"><input type="file" accept="image/*" style="max-width:125px" onchange="readNewsFile(this)"></div>' +
+      '<button class="btn b-green" style="width:100%;margin-top:7px" onclick="publishNews()">📢 Опубликовать в ленту</button></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🚨 Открыть заявку</h3>' +
+      '<select id="dSelH" onchange="if(this.value)addDevChip(this.value)"><option value="">— Выберите дом ('+houses.length+') —</option>'+hOpts+'</select>' +
+      '<input id="dManualH" style="margin-top:6px" placeholder="Улица и дома через запятую: Толстого ул. 42, 44, 45...">' +
+      '<button class="btn b-gray" style="width:100%;margin-top:6px" onclick="addManualChips()">+ Добавить дом в заявку ('+devHouses.length+')</button>' +
+      '<div id="dChips" style="margin:5px 0"></div>' +
+      '<select id="dDist" style="margin-top:4px">'+dOpts+'</select>' +
+      '<select id="dStat" style="margin-top:6px"><option value="active">🚨 Аварийное (активное)</option><option value="planned">🗓️ Плановое</option></select>' +
+      '<div style="font-size:11px;color:var(--mut);margin-top:6px">Дата и время начала:</div><input id="dStart" type="datetime-local" value="'+nowIso+'">' +
+      '<select id="dKind" style="margin-top:6px"><option value="cold">💧 Холодная вода</option><option value="hot">🔥 Горячая вода</option><option value="el">⚡ Электричество</option><option value="heat">♨️ Отопление</option></select>' +
+      '<select id="dOrg" style="margin-top:6px">'+orgOpts+'</select>' +
+      '<input id="dReason" style="margin-top:6px" placeholder="Причина...">' +
+      '<div style="font-size:11px;color:var(--mut);margin-top:6px">Дата и время окончания:</div><input id="dEnd" type="datetime-local">' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px"><input type="checkbox" id="dEndUnk" style="width:auto"> Время окончания неизвестно</label>' +
+      '<button class="btn b-blue" style="width:100%;margin-top:8px" onclick="createOutageReq()">Опубликовать</button></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🏘️ Соседние дома (с любой улицы)</h3>' +
+      '<select id="nb1"><option value="">— Выберите дом ('+houses.length+') —</option>'+hOpts+'</select>' +
+      '<select id="nb2" style="margin-top:6px"><option value="">— Выберите дом ('+houses.length+') —</option>'+hOpts+'</select>' +
+      '<button class="btn b-gray" style="width:100%;margin-top:6px" onclick="linkNeighbor()">+ Привязать соседа</button></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🗑️ Управление домами (район / удалить)</h3>' +
+      '<select id="mSelH" onchange="$(\'mInpH\').value=this.value"><option value="">— Выберите дом ('+houses.length+') —</option>'+hOpts+'</select>' +
+      '<input id="mInpH" style="margin-top:6px" placeholder="Или впишите адрес..."><select id="mDist" style="margin-top:6px">'+dOpts+'</select>' +
+      '<div style="display:flex;gap:6px;margin-top:6px"><button class="btn b-gray" style="flex:1" onclick="changeHouseDistrict()">✏️ Сменить район</button><button class="btn b-red" style="flex:1" onclick="deleteHouseObj()">🗑️ Удалить дом</button></div></div>' +
+    '<div class="card"><h3 style="font-size:15px;margin-bottom:6px">➕ Добавить дом / 🏢 Добавить УК</h3>' +
+      '<input id="newHAddr" placeholder="Новый адрес..."><select id="newHDist" style="margin-top:6px">'+dOpts+'</select>' +
+      '<button class="btn b-gray" style="width:100%;margin-top:6px" onclick="addSingleHouse()">Добавить адрес</button>' +
+      '<input id="newOrg" style="margin-top:8px" placeholder="Новая УК или организация..."><button class="btn b-gray" style="width:100%;margin-top:6px" onclick="addCustomOrg()">Добавить УК в облако</button></div>' +
+    '<div class="card"><h3 style="font-size:15px">📩 Жалобы ('+openReps.length+')</h3>'+repCards+'</div>' +
+    '<div class="card"><h3 style="font-size:15px">⚡ Заявки ('+reqList.length+' / '+totalOutHomes+' домов)</h3>'+reqCards+'</div>';
+  paintDevChips();
+}
+async function createOutageReq(){
+  if (!devHouses.length) addManualChips();
+  if (!devHouses.length) return toast('Добавьте хотя бы один дом');
+  const dist=$('dDist').value, status=$('dStat').value, kind=$('dKind').value, org=$('dOrg').value;
+  const reason=($('dReason').value||'').trim()||'Аварийно-восстановительные работы';
+  const startVal=$('dStart').value ? new Date($('dStart').value).getTime() : Date.now();
+  const endVal=($('dEndUnk').checked || !$('dEnd').value) ? 0 : new Date($('dEnd').value).getTime();
+  const reqNum='№' + Math.floor(170000 + Math.random()*9000);
+  const now=Date.now();
+  const hUp=Array.of(), oUp=Array.of();
+  devHouses.forEach((a,i)=>{
+    if(!houses.find(x=>x.addr===a)) hUp.push({id:'H_'+now+'_'+i, addr:a, district:dist});
+    oUp.push({id:'O_MAN_'+now+'_'+i, req_num:reqNum, addr:a, kind, status, org, reason, started_at:startVal, end_at:endVal});
+  });
+  if(hUp.length) await sb('vl_houses','POST',hUp);
+  await sb('vl_outages','POST',oUp);
+  devHouses=Array.of(); toast('🚨 Заявка '+reqNum+' опубликована!'); syncCloud();
+}
+
+function openEditReqModal(num){
+  const items = outages.filter(o => String(o.req_num||o.id) === num);
+  const first = items[0]; if (!first) return;
+  const orgOpts = KNOWN_ORGS.map(x=>x.name).concat(cfg.customOrgs||Array.of()).map(n=>'<option value="'+esc(n)+'" '+(n===first.org?'selected':'')+'>'+esc(n)+'</option>').join('');
+  const endIso = Number(first.end_at)>0 ? new Date(Number(first.end_at) + 10*3600000).toISOString().slice(0,16) : '';
+  $('hiBody').innerHTML =
+    '<div style="font-size:13px">Редактирование заявки <b>'+esc(num)+'</b> ('+items.length+' домов):</div>' +
+    '<select id="edStat"><option value="active" '+(first.status==='active'?'selected':'')+'>🚨 Аварийное</option><option value="planned" '+(first.status==='planned'?'selected':'')+'>🗓️ Плановое</option></select>' +
+    '<select id="edKind"><option value="cold" '+(first.kind==='cold'?'selected':'')+'>💧 Холодная вода</option><option value="hot" '+(first.kind==='hot'?'selected':'')+'>🔥 Горячая вода</option><option value="el" '+(first.kind==='el'?'selected':'')+'>⚡ Электричество</option><option value="heat" '+(first.kind==='heat'?'selected':'')+'>♨️ Отопление</option></select>' +
+    '<select id="edOrg">'+orgOpts+'</select>' +
+    '<textarea id="edReason" rows="2" placeholder="Причина отключения">'+esc(first.reason||'')+'</textarea>' +
+    '<div style="font-size:11px;color:var(--mut)">Новое время окончания (оставьте пустым, если неизвестно):</div>' +
+    '<input id="edEnd" type="datetime-local" value="'+endIso+'">' +
+    '<button class="btn b-green" onclick="saveEditedReq(\''+esc(num)+'\')">💾 Сохранить изменения</button>';
+  $('mHouseInfo').classList.remove('hidden');
+}
+
+async function saveEditedReq(num){
+  const patch = {
+    status: $('edStat').value,
+    kind: $('edKind').value,
+    org: $('edOrg').value,
+    reason: ($('edReason').value||'').trim() || 'Аварийно-восстановительные работы',
+    end_at: $('edEnd').value ? new Date($('edEnd').value).getTime() : 0
+  };
+  await sb('vl_outages?req_num=eq.'+encodeURIComponent(num), 'PATCH', patch);
+  closeM('mHouseInfo'); toast('✅ Заявка '+num+' обновлена'); syncCloud();
+}
+
+async function botMassOutage(){
+  if (!houses.length) return toast('Нет домов в базе');
+  const cnt = 1 + Math.floor(Math.random()*5);
+  const pick = houses.slice().sort(()=>Math.random()-0.5).slice(0,cnt);
+  const kind = Array.of('cold','hot','el','heat')[Math.floor(Math.random()*4)];
+  const now = Date.now(), reqNum = '№' + Math.floor(170000 + Math.random()*9000);
+  const oUp = pick.map((h,i)=>({id:'O_BOT_'+now+'_'+i, req_num:reqNum, addr:h.addr, kind, status:'active', org:'МУПВ «ВПЭС»', reason:'Локальное технологическое нарушение (бот)', started_at:now, end_at:now+4*3600000}));
+  await sb('vl_outages','POST',oUp); toast('🚨 Авария ботов создана ('+cnt+' д.)'); syncCloud();
+}
+
+async function botMassReports(){
+  if (!houses.length) return toast('Нет домов в базе');
+  const now = Date.now(), names = Array.of('@alex_vl','@marina25','@dima_dv','@olga_vdk');
+  const rUp = Array.from({length:4}, (_,i)=>{
+    const h = houses[Math.floor(Math.random()*houses.length)];
+    const k = Array.of('cold','hot','el','heat')[i%4];
+    return {id:'R_BOT_'+now+'_'+i, addr:h.addr, kind:k, user_name:names[i%4], comment:'Пропала подача ('+KM[k].n+'), подскажите сроки!', status:'new', is_bot:true, created_at:now-i*60000};
+  });
+  await sb('vl_reports','POST',rUp); toast('📩 Добавлены жалобы ботов'); syncCloud();
+}
+
+async function botCloseAll(){ await sb('vl_outages?id=like.O_BOT_*','PATCH',{status:'closed',end_at:Date.now()}); toast('🔒 Аварии ботов закрыты'); syncCloud(); }
+async function botClearSpam(){ await sb('vl_reports?is_bot=eq.true','DELETE'); toast('🧹 Спам ботов удалён'); syncCloud(); }
+
+async function changeHouseDistrict(){
+  const a = ($('mInpH').value||'').trim(), d = $('mDist').value;
+  if (!a) return toast('Выберите или впишите адрес');
+  const ex = houses.find(x=>x.addr===a);
+  await sb('vl_houses','POST',Array.of({id:ex?ex.id:'H_'+Date.now(), addr:a, district:d}));
+  toast('✏️ Район дома обновлён'); syncCloud();
+}
+
+async function deleteHouseObj(){
+  const a = ($('mInpH').value||'').trim();
+  if (!a) return toast('Выберите или впишите адрес');
+  await sb('vl_houses?addr=eq.'+encodeURIComponent(a),'DELETE');
+  toast('🗑️ Дом '+a+' удалён'); syncCloud();
+}
+
+async function addSingleHouse(){
+  const a = ($('newHAddr').value||'').trim(), d = $('newHDist').value;
+  if (!a) return toast('Введите новый адрес');
+  await sb('vl_houses','POST',Array.of({id:'H_'+Date.now(), addr:a, district:d}));
+  $('newHAddr').value=''; toast('✅ Адрес '+a+' добавлен'); syncCloud();
+}
+</script>
+<script>
+// Переопределяем авто-репортёр новостей: реальное время аварии вместо текущего времени и без спама пачкой
+async function checkAutoStreetNews(){
+  const act = outages.filter(o=>o.status==='active');
+  const bySt = {};
+  act.forEach(o => {
+    const st = String(o.addr||'').replace(/\s+\d+.*$/,'').trim();
+    if (!st || st.length < 4) return;
+    bySt[st] = bySt[st] || {addrs:new Set(), kind:o.kind, ts:0};
+    bySt[st].addrs.add(o.addr);
+    const t = Number(o.started_at)||0;
+    if (t > bySt[st].ts) bySt[st].ts = t;
+  });
+  let changed = false, added = 0;
+  const now = Date.now();
+  Object.keys(bySt).forEach(st => {
+    if (added >= 2) return;
+    const cnt = bySt[st].addrs.size;
+    const prev = Number((cfg.autoStreets||{})[st] || 0);
+    if (cnt >= 10 && now - prev > 12 * 3600000) {
+      cfg.autoStreets = cfg.autoStreets || {};
+      cfg.autoStreets[st] = now;
+      const kTxt = (KM[bySt[st].kind]||KM.el).n.toLowerCase();
+      const evTime = bySt[st].ts > 0 ? bySt[st].ts : now;
+      cfg.news = Array.of({
+        id:'N_AUTO_'+evTime+'_'+Math.random().toString(36).slice(2,6),
+        title:'⚠️ На '+st+', похоже, массовая авария',
+        text:'Зафиксировано одновременное отключение ('+kTxt+') сразу в '+cnt+' домах ('+st+'). Аварийные бригады уже работают на участке.',
+        author:'Авто-мониторинг ЦУП',
+        img:'',
+        created_at: evTime
+      }).concat(cfg.news||Array.of()).slice(0,30);
+      changed = true; added++;
+    }
+  });
+  if (changed) await saveCfg();
+}
+
+// Считаем плановые строго по количеству заявок (отключений), а не по домам
+const _origPaintHome = paintHome;
+paintHome = function(){
+  _origPaintHome();
+  const planList = outages.filter(o=>o.status==='planned');
+  const planReqCnt = new Set(planList.map(o=>o.req_num||o.id)).size;
+  const app = $('app');
+  if (app) {
+    app.innerHTML = app.innerHTML.replace(/плановые\s*\(\d+\)/, 'плановые (' + planReqCnt + ')');
+  }
+};
+</script>
