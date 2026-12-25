@@ -1591,3 +1591,99 @@ syncCloud = async function(man=false){
 };
 loadNewsDb().then(()=>{ if (view === 'home') paint(); });
 </script>
+<script>
+let sumDayIso = new Date(Date.now() + 10*3600000).toISOString().slice(0,10);
+
+function openSummary(tab='today'){
+  subTab = tab;
+  view = 'summary';
+  paint();
+}
+
+function getSummaryItems(){
+  if (subTab === 'now') return outages.filter(o => o.status === 'active');
+  if (subTab === 'planned') return outages.filter(o => o.status === 'planned');
+  const dStart = new Date(sumDayIso + 'T00:00:00+10:00').getTime();
+  const dEnd = dStart + 86400000;
+  return outages.filter(o => {
+    if (o.status === 'news_post') return false;
+    const st = Number(o.started_at)||0, en = Number(o.end_at)||0;
+    const isToday = sumDayIso === new Date(Date.now() + 10*3600000).toISOString().slice(0,10);
+    return (st >= dStart && st < dEnd) || (en >= dStart && en < dEnd) || (isToday && o.status === 'active');
+  });
+}
+
+function paintSummary(){
+  const items = getSummaryItems();
+  const uniqAddrs = new Set(items.map(o=>o.addr)).size;
+  const uniqReqs = new Set(items.map(o=>o.req_num||o.id)).size;
+  const dObj = new Date(sumDayIso + 'T12:00:00+10:00');
+  const dLabel = dObj.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+
+  const orgMap = {};
+  KNOWN_ORGS.map(x=>x.name).concat(cfg.customOrgs||Array.of()).forEach(n => { orgMap[n] = {addrs:new Set(), reqs:new Set()}; });
+  items.forEach(o => {
+    const nm = String(o.org||'Управляющие организации');
+    orgMap[nm] = orgMap[nm] || {addrs:new Set(), reqs:new Set()};
+    orgMap[nm].addrs.add(o.addr);
+    orgMap[nm].reqs.add(o.req_num||o.id);
+  });
+
+  const orgRows = Object.keys(orgMap).sort((a,b)=>orgMap[b].addrs.size - orgMap[a].addrs.size).map(nm => {
+    const aC = orgMap[nm].addrs.size, rC = orgMap[nm].reqs.size;
+    return '<div style="display:grid;grid-template-columns:1fr 56px 76px;align-items:center;padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px">' +
+      (aC>0 ? '<button class="lnk" onclick="openList(subTab,\'all\',\'addrs\')">'+esc(nm)+'</button>' : '<span style="color:var(--mut)">'+esc(nm)+'</span>') +
+      '<div style="text-align:right">'+(aC>0?'<button class="lnk" onclick="openList(subTab,\'all\',\'addrs\')">'+aC+'</button>':'0')+'</div>' +
+      '<div style="text-align:right">'+(rC>0?'<button class="lnk" onclick="openList(subTab,\'all\',\'reqs\')">'+rC+'</button>':'0')+'</div></div>';
+  }).join('');
+
+  const resRows = Array.of('cold','el','heat','hot').map(k => {
+    const m = KM[k];
+    const sub = items.filter(o=>o.kind===k);
+    const aC = new Set(sub.map(o=>o.addr)).size, rC = new Set(sub.map(o=>o.req_num||o.id)).size;
+    return '<div style="display:grid;grid-template-columns:1fr 56px 76px;align-items:center;padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px">' +
+      '<div style="display:flex;align-items:center;gap:8px"><div class="k-ico '+m.cls+'" style="width:26px;height:26px;font-size:12px">'+m.ico+'</div>' +
+      (aC>0?'<button class="lnk" onclick="openList(subTab,\''+k+'\',\'addrs\')">'+m.no+'</button>':'<span>'+m.no+'</span>')+'</div>' +
+      '<div style="text-align:right">'+(aC>0?'<button class="lnk" onclick="openList(subTab,\''+k+'\',\'addrs\')">'+aC+'</button>':'0')+'</div>' +
+      '<div style="text-align:right">'+(rC>0?'<button class="lnk" onclick="openList(subTab,\''+k+'\',\'reqs\')">'+rC+'</button>':'0')+'</div></div>';
+  }).join('');
+
+  $('app').innerHTML =
+    '<div style="font-size:13px;margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
+      '<button class="lnk" onclick="goHome()">← на главную</button> | ' +
+      '<button class="'+(subTab==='today'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="openSummary(\'today\')">сегодня ('+dLabel+')</button> | ' +
+      '<button class="'+(subTab==='planned'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="openSummary(\'planned\')">планируются</button> | ' +
+      '<button class="'+(subTab==='now'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="openSummary(\'now\')">сейчас</button>' +
+      '<input type="date" value="'+sumDayIso+'" style="width:auto;padding:3px 6px;font-size:12px" onchange="sumDayIso=this.value;openSummary(\'today\')">' +
+    '</div>' +
+    '<div class="card"><h2 style="font-size:21px;margin-bottom:10px">Общая сводка</h2>' +
+      '<div style="display:grid;grid-template-columns:1fr 56px 76px;padding:6px 0;border-bottom:1px solid var(--brd);font-size:14px">' +
+        '<button class="lnk" onclick="openList(subTab,\'all\',\'addrs\')">всего</button>' +
+        '<div style="text-align:right"><button class="lnk" onclick="openList(subTab,\'all\',\'addrs\')">'+uniqAddrs+'</button></div>' +
+        '<div style="text-align:right"><button class="lnk" onclick="openList(subTab,\'all\',\'reqs\')">'+uniqReqs+'</button></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 56px 76px;padding:12px 0 4px;font-size:12px;color:var(--mut)"><span>организации</span><span style="text-align:right">адреса</span><span style="text-align:right">отключения</span></div>' +
+      orgRows +
+      '<div style="display:grid;grid-template-columns:1fr 56px 76px;padding:14px 0 4px;font-size:12px;color:var(--mut)"><span>ресурсы</span><span style="text-align:right">адреса</span><span style="text-align:right">отключения</span></div>' +
+      resRows +
+    '</div>';
+}
+
+const _origPaintAll = paint;
+paint = function(){
+  if (view === 'summary') { syncAuthBtn(); return paintSummary(); }
+  _origPaintAll();
+};
+
+const _origPaintHomeSum = paintHome;
+paintHome = function(){
+  _origPaintHomeSum();
+  const app = $('app'); if (!app) return;
+  app.querySelectorAll('button.lnk').forEach(b => {
+    if (b.textContent.includes('общая сводка') || b.textContent.includes('отключения ЗА СЕГОДНЯ')) {
+      b.setAttribute('onclick', "openSummary('today')");
+    }
+  });
+};
+paint();
+</script>
