@@ -1557,3 +1557,46 @@ syncCloud = async function(man=false){
 };
 syncCloud(false);
 </script>
+<script>
+publishNews = async function(){
+  const title=($('nTitle').value||'').trim(), text=($('nText').value||'').trim(), img=($('nImgUrl').value||'').trim();
+  if(!title || !text) return toast('Введите заголовок и текст новости');
+  const post = {
+    id:'R_NEWS_'+Date.now(), addr:title, kind:'news',
+    user_name:'@Developer • ЦУП', comment:JSON.stringify({text, img}),
+    status:'news_post', is_bot:false, created_at:Date.now()
+  };
+  const res = await fetch(SB_URL + '/rest/v1/vl_reports', {
+    method:'POST', headers:H_SB, body:JSON.stringify(Array.of(post))
+  });
+  if (!res.ok) return toast('❌ Ошибка базы: ' + res.status);
+  reports.unshift(post);
+  toast('📢 Новость сохранена в облако для всех!');
+  goHome();
+};
+
+delNews = async function(id){
+  if (String(id).startsWith('R_NEWS_')) {
+    await fetch(SB_URL + '/rest/v1/vl_reports?id=eq.' + encodeURIComponent(id), {method:'DELETE', headers:H_SB});
+    reports = reports.filter(r => r.id !== id);
+  } else {
+    cfg.news = (cfg.news||Array.of()).filter(x=>x.id!==id);
+    await saveCfg();
+  }
+  toast('🗑️ Новость удалена');
+  paint();
+};
+
+const _origPaintHomeNews = paintHome;
+paintHome = function(){
+  const dbNews = reports.filter(r => r.status === 'news_post').map(r => {
+    let p = {text:'', img:''};
+    try { p = JSON.parse(r.comment || '{}'); } catch(e){ p.text = r.comment; }
+    return {id:r.id, title:r.addr, text:p.text, img:p.img, author:r.user_name, is_manual:true, created_at:r.created_at};
+  });
+  const autoOnly = (cfg.news||Array.of()).filter(x => !x.is_manual && !String(x.author||'').includes('@Developer'));
+  cfg.news = dbNews.concat(autoOnly);
+  _origPaintHomeNews();
+};
+paint();
+</script>
