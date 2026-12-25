@@ -1031,3 +1031,55 @@ renderDev=function(){
   setInterval(loadArchive, 30000);
 })();
 </script>
+<script>
+(function(){
+  let lockedAddr = sessionStorage.getItem('vl_locked_addr') || '';
+  let guardActive = false;
+
+  function setLockedAddr(addr){
+    const clean = String(addr || '').trim();
+    if (!clean || clean === 'Выберите адрес' || clean.includes('...')) return;
+    lockedAddr = clean;
+    try { sessionStorage.setItem('vl_locked_addr', clean); } catch(e){}
+  }
+
+  // Перехватываем клики по любому адресу в списке, поиске или шапке
+  document.addEventListener('click', function(e){
+    const el = e.target && e.target.closest('button, a, div, span, li');
+    if (!el) return;
+    const oc = el.getAttribute('onclick') || '';
+    if (oc.includes('openHouse') || oc.includes('selectAddr') || oc.includes('openAddr') || oc.includes('showHouse')) {
+      const m = oc.match(/['"]([^'"]+(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)[^'"]*)['"]/i);
+      if (m && m[1]) setLockedAddr(m[1]);
+      else {
+        const tx = (el.textContent || '').trim();
+        if (/(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)\s*\d/i.test(tx) && tx.length < 70) setLockedAddr(tx);
+      }
+    }
+  }, true);
+
+  // Следим за перерисовкой карточки дома и не даём сбросить адрес на "Калинина"
+  const obs = new MutationObserver(function(){
+    if (guardActive || !lockedAddr) return;
+    const app = document.getElementById('app') || document.body;
+    const hdr = app.querySelector('h1, h2, .house-title, [data-house-addr]');
+    if (!hdr) return;
+    const shown = (hdr.textContent || '').trim();
+    // Если открыта карточка дома (видна кнопка возврата "←" или заголовок адреса), но адрес сбросился на другой
+    const isHouseView = /←|Назад|Сводка по дому|История отключений/i.test(app.innerText || '');
+    if (isHouseView && shown && shown !== lockedAddr && /(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)/i.test(shown)) {
+      guardActive = true;
+      try {
+        if (typeof window.openHouse === 'function') window.openHouse(lockedAddr);
+        else if (typeof window.openAddr === 'function') window.openAddr(lockedAddr);
+        else if (typeof window.selectAddr === 'function') window.selectAddr(lockedAddr);
+        else hdr.textContent = lockedAddr;
+      } finally {
+        setTimeout(() => { guardActive = false; }, 120);
+      }
+    }
+  });
+
+  obs.observe(document.body, {childList: true, subtree: true});
+})();
+</script>
