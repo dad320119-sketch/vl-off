@@ -1534,3 +1534,26 @@ paintHouse = function(){
   });
 };
 </script>
+<script>
+// Автоматическое закрытие ручных (O_MAN_) и ботовых (O_BOT_) заявок при наступлении времени окончания end_at
+const _origSyncAutoClose = syncCloud;
+syncCloud = async function(man=false){
+  await _origSyncAutoClose(false);
+  const now = Date.now();
+  const expired = outages.filter(o =>
+    (o.status === 'active' || o.status === 'planned') &&
+    (String(o.id).startsWith('O_BOT_') || String(o.id).startsWith('O_MAN_')) &&
+    Number(o.end_at) > 0 && Number(o.end_at) <= now
+  );
+  if (expired.length) {
+    expired.forEach(o => { o.status = 'closed'; });
+    const ids = expired.map(o => encodeURIComponent(o.id)).join(',');
+    await fetch(SB_URL + '/rest/v1/vl_outages?id=in.(' + ids + ')', {
+      method: 'PATCH', headers: H_SB, body: JSON.stringify({status: 'closed'})
+    });
+    if (view === 'home' || view === 'list' || view === 'house' || view === 'req') paint();
+  }
+  if (man) toast('✅ Данные обновлены');
+};
+syncCloud(false);
+</script>
