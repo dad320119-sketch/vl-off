@@ -1383,3 +1383,39 @@ paintHouse = function(){
 
 syncCloud(false);
 </script>
+<script>
+// Вечная защита ручных новостей @Developer (никогда не удаляются авто-сводками)
+const _origPublishNews = publishNews;
+publishNews = async function(){
+  const title=($('nTitle').value||'').trim(), text=($('nText').value||'').trim(), img=($('nImgUrl').value||'').trim();
+  if(!title || !text) return toast('Введите заголовок и текст новости');
+  const post = {id:'N_MAN_'+Date.now(), title, text, img, author:'@Developer • ЦУП', is_manual:true, created_at:Date.now()};
+  const manual = (cfg.news||Array.of()).filter(x=>x.is_manual || String(x.author||'').includes('@Developer'));
+  const auto = (cfg.news||Array.of()).filter(x=>!x.is_manual && !String(x.author||'').includes('@Developer')).slice(0,15);
+  cfg.news = Array.of(post).concat(manual).concat(auto);
+  await saveCfg();
+  toast('📢 Новость закреплена в ленте!');
+  goHome();
+};
+
+const _origAutoNews = checkAutoStreetNews;
+checkAutoStreetNews = async function(){
+  const beforeManual = (cfg.news||Array.of()).filter(x=>x.is_manual || String(x.author||'').includes('@Developer'));
+  await _origAutoNews();
+  const afterAuto = (cfg.news||Array.of()).filter(x=>!x.is_manual && !String(x.author||'').includes('@Developer')).slice(0,15);
+  cfg.news = beforeManual.concat(afterAuto);
+};
+</script>
+<script>
+// Нормализация кода электричества ('elec' из sync_vl.py -> 'el' для интерфейса)
+const _origSyncEl = syncCloud;
+syncCloud = async function(man=false){
+  await _origSyncEl(false);
+  let fixed = false;
+  outages.forEach(o => { if (o.kind === 'elec' || o.kind === 'electricity') { o.kind = 'el'; fixed = true; } });
+  reports.forEach(r => { if (r.kind === 'elec' || r.kind === 'electricity') { r.kind = 'el'; fixed = true; } });
+  if (fixed && (view === 'home' || view === 'list' || view === 'house')) paint();
+  if (man) toast('✅ Загружено домов: ' + houses.length);
+};
+syncCloud(false);
+</script>
