@@ -1636,24 +1636,22 @@ delNews = async function(id){
 
 paintHome = function(){
   const dbNews = outages.filter(o => o.status === 'news_post').map(o => {
-    let p = {text:'', img:''};
+    let p = {title:'', text:'', img:''};
     try { p = JSON.parse(o.reason || '{}'); } catch(e){ p.text = o.reason; }
-    return {id:o.id, title:o.addr, text:p.text, img:p.img, author:o.org, is_manual:true, created_at:o.started_at};
+    return {id:o.id, title:p.title || 'Новость ЦУП', text:p.text, img:p.img, author:o.org, is_manual:true, created_at:o.started_at};
   });
   const autoOnly = (cfg.news||Array.of()).filter(x => !x.is_manual && !String(x.author||'').includes('@Developer'));
   cfg.news = dbNews.concat(autoOnly);
   _origPaintHomeNews();
 };
-paint();
-</script>
-<script>
+
 publishNews = async function(){
   const title=($('nTitle').value||'').trim(), text=($('nText').value||'').trim(), img=($('nImgUrl').value||'').trim();
   if(!title || !text) return toast('Введите заголовок и текст новости');
   const post = {
-    id:'O_NEWS_'+Date.now(), house_id:'CFG_MAIN', req_num:'NEWS', addr:title, kind:'news',
+    id:'O_NEWS_'+Date.now(), house_id:'CFG_MAIN', req_num:'NEWS', kind:'news',
     status:'news_post', org:'@Developer • ЦУП',
-    reason:JSON.stringify({text, img}), started_at:Date.now(), end_at:0
+    reason:JSON.stringify({title, text, img}), started_at:Date.now(), end_at:0
   };
   const res = await fetch(SB_URL + '/rest/v1/vl_outages', {
     method:'POST', headers:H_SB, body:JSON.stringify(Array.of(post))
@@ -1666,4 +1664,5 @@ publishNews = async function(){
   toast('📢 Новость опубликована в облако для всех!');
   goHome();
 };
+paint();
 </script>
