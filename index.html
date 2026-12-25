@@ -1014,3 +1014,32 @@ paintHome = function(){
   }
 };
 </script>
+<script>
+// Защита от сброса ввода и перерисовки при фоновом обновлении каждые 20 сек
+const _origSyncCloud = syncCloud;
+syncCloud = async function(man=false){
+  const [hl, ol, rl] = await Promise.all(Array.of(
+    sb('vl_houses?select=*&limit=2500'),
+    sb('vl_outages?select=*&order=started_at.desc&limit=2500'),
+    sb('vl_reports?select=*&order=created_at.desc&limit=500')
+  ));
+  if (Array.isArray(hl)){
+    const c = hl.find(x=>x.id==='CFG_MAIN');
+    if (c && c.district) try{ Object.assign(cfg, JSON.parse(c.district)); }catch(e){}
+    houses = hl.filter(x=>x.id!=='CFG_MAIN');
+  }
+  if (Array.isArray(ol)) outages = ol;
+  if (Array.isArray(rl)) reports = rl;
+
+  await checkAutoStreetNews();
+  await runSmartBots();
+
+  const isTyping = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  const modalOpen = !document.querySelector('#mSearch.hidden') || !document.querySelector('#mAuth.hidden') || !document.querySelector('#mHouseInfo.hidden');
+
+  if (man || (view === 'home' && !isTyping && !modalOpen)) {
+    paint();
+  }
+  if (man) toast('✅ Данные обновлены');
+};
+</script>
