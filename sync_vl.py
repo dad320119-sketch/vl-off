@@ -153,8 +153,13 @@ def main():
                 pass
 
         page.on("response", on_resp)
-        page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(1500)
+        page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
+        page.wait_for_timeout(3500)
+        active_b_cnt = sum(1 for v in buildings.values() if isinstance(v, dict) and v.get("types"))
+        if cur_out and active_b_cnt < max(15, int(len(cur_out) * 0.45)):
+            print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем, чтобы не удалять данные!")
+            browser.close()
+            return
         cur_sig = json.dumps(sorted([
             (k, sorted(v.get("types") or []), sorted(str(x) for x in (v.get("blackouts") or [])))
             for k, v in buildings.items() if isinstance(v, dict) and v.get("types")
@@ -165,7 +170,6 @@ def main():
             return
         cfg["last_vl_sig"] = cur_sig
         sb_req("vl_houses?id=eq.CFG_MAIN", "PATCH", {"district": json.dumps(cfg, ensure_ascii=False)})
-
         page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1500)
         lines = page.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
@@ -257,10 +261,12 @@ def main():
     if upsert_outages:
         sb_req("vl_outages", "POST", upsert_outages)
 
-    for o in cur_out:
-        if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids:
-            sb_req(f"vl_outages?id=eq.{urllib.parse.quote(o['id'])}", "PATCH", {"status": "closed", "end_at": now_ms})
-
+        stale_ids = [o["id"] for o in cur_out if str(o["id"]).startswith("O_REAL_") and o["id"] not in active_real_ids]
+    if stale_ids:
+        for i in range(0, len(stale_ids), 150):
+            chunk = ",".join(urllib.parse.quote(x) for x in stale_ids[i:i+150])
+            sb_req(f"vl_outages?id=in.({chunk})", "PATCH", {"status": "closed"})
+            
     print(f"Sync done in 1 batch: {len(upsert_outages)} active outages, {len(summary_info)} summary cards.")
 
 if __name__ == "__main__":
