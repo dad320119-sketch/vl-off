@@ -3,1057 +3,782 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VL.RU Отключения Владивостока</title>
+<title>TAY•ОТКЛЮЧЕНИЯ — Владивосток</title>
 <style>
-:root{--bg:#f4f5f7;--card:#ffffff;--txt:#1f2329;--sub:#6c757d;--link:#1565c0;--brd:#e0e4e8;--bad:#e53935}
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-body{background:var(--bg);color:var(--txt);display:flex;justify-content:center;min-height:100dvh}
-.wrap{width:100%;max-width:480px;background:var(--card);min-height:100dvh;display:flex;flex-direction:column;box-shadow:0 0 20px rgba(0,0,0,.05)}
-.hdr{padding:11px 14px;border-bottom:1px solid var(--brd);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:20}
-.vl-logo{display:flex;align-items:center;gap:8px;cursor:pointer}
-.vl-badge{font-weight:900;font-size:20px;letter-spacing:-1px;color:#1a237e}
-.vl-badge span{color:#e53935}
-.vl-sub{font-size:12px;color:#e65100;font-weight:700;line-height:1.1}
-.hicons{display:flex;align-items:center;gap:12px}
-.ic-btn{background:none;border:none;font-size:19px;cursor:pointer;color:var(--txt)}
-.main{flex:1;padding:14px}
-.lnk{color:var(--link);text-decoration:underline;cursor:pointer;font-size:14px;background:none;border:none;text-align:left}
-.row-sb{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.bars{display:flex;align-items:flex-end;gap:3px;height:74px;padding:8px 0 4px;border-bottom:1px solid var(--brd)}
-.bcol{flex:1;display:flex;flex-direction:column-reverse;gap:1px;height:100%}
-.seg{width:100%;border-radius:1px}
-.ico-c{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex-shrink:0}
-.cat-row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid #f0f2f5;cursor:pointer}
-.cat-l{display:flex;align-items:center;gap:11px}
-.tabs-line{display:flex;align-items:center;gap:8px;padding:12px 0;font-size:14px;color:var(--sub);flex-wrap:wrap}
-.tab-a{font-weight:700;color:var(--txt);text-decoration:none}
-.box{background:#fff;border:1px solid var(--brd);border-radius:10px;padding:12px;margin-bottom:10px}
-.sw-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eceff1;font-size:14px}
-.sw-ctrl{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer}
-.pill-sw{width:40px;height:20px;border-radius:12px;background:#8bc34a;position:relative;transition:.2s}
-.pill-sw.off{background:#ff7043}
-.pill-sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
-.pill-sw.off::after{left:22px}
-input,select{width:100%;padding:10px 11px;border:1px solid #cfd8dc;border-radius:8px;font-size:14px;margin-bottom:8px;background:#fff;color:var(--txt);outline:none}
-.btn{width:100%;padding:11px;border-radius:8px;border:none;background:#1565c0;color:#fff;font-size:14px;font-weight:700;cursor:pointer}
-.btn-g{background:#eceff1;color:#37474f}
-.btn-d{background:#e53935;color:#fff}
-.sub-pill{display:inline-block;background:#f1f3f4;color:var(--sub);padding:4px 10px;border-radius:14px;font-size:12px;margin:4px 0}
-.st-red{color:#e53935;font-size:13px;font-weight:600;margin:4px 0}
-.st-ok{display:flex;align-items:center;gap:12px;padding:14px 4px;font-size:15px}
-.ok-ring{width:38px;height:38px;border-radius:50%;border:2px solid #66bb6a;color:#66bb6a;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
-.hmenu{display:none;position:absolute;top:32px;left:0;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px 0;z-index:50;min-width:205px;font-size:15px;font-weight:500}
-.hmenu div{padding:9px 14px;cursor:pointer;color:var(--link)}
-.hmenu div.act{font-weight:700;color:var(--txt);background:#f4f6f8}
-.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:90;align-items:center;justify-content:center;padding:14px}
-.mbox{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:88dvh;overflow-y:auto}
+:root{--bg:#f1f5f9;--card:#ffffff;--txt:#0f172a;--mut:#64748b;--brd:#e2e8f0;--lnk:#0284c7;--pill:#f1f5f9;--hdr:#0f172a}
+body.dark{--bg:#0b1120;--card:#151f32;--txt:#f1f5f9;--mut:#94a3b8;--brd:#263449;--lnk:#38bdf8;--pill:#1e293b;--hdr:#060a14}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:32px;transition:background .2s,color .2s}
+.hidden{display:none!important}
+.hdr{background:var(--hdr);color:#fff;padding:10px 12px;position:sticky;top:0;z-index:900;border-bottom:1px solid #1e293b}
+.hdr-in,.wrap{max-width:600px;margin:0 auto}
+.hdr-in,.row-sb{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;cursor:pointer}
+.badge{background:linear-gradient(135deg,#f97316,#ef4444);padding:5px 9px;border-radius:9px;font-weight:900;font-size:13px;letter-spacing:.3px}
+.h-btn{background:#1e293b;border:1px solid #334155;color:#fff;border-radius:9px;height:34px;min-width:34px;padding:0 8px;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.h-btn.dev{background:linear-gradient(135deg,#0284c7,#16a34a);border:none}
+.wrap{padding:10px 12px}
+.card{background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:13px;margin-bottom:10px}
+.lnk{color:var(--lnk);text-decoration:underline;cursor:pointer;font-weight:600;background:none;border:none;font:inherit;padding:0;text-align:left}
+.lnk-plain{color:var(--lnk);cursor:pointer;font-weight:700;text-decoration:none}
+.lnk-plain:hover{text-decoration:underline}
+.pill{background:var(--pill);color:var(--txt);border:1px solid var(--brd);padding:5px 11px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer}
+.pill.act{background:#0284c7;color:#fff;border-color:#0284c7}
+.k-ico{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:15px;flex-shrink:0}
+.k-hot{background:#f97316}.k-heat{background:#eab308}.k-cold{background:#0ea5e9}.k-el{background:#7c3aed}
+.bar-bg{height:6px;background:var(--brd);border-radius:99px;overflow:hidden;margin:7px 0}
+.bar-fill{height:100%;border-radius:99px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:54px;padding:6px 0}
+.c-col{flex:1;display:flex;flex-direction:column-reverse;gap:1px;height:100%}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--brd);border-radius:9px;background:var(--card);color:var(--txt);font:inherit;font-size:13px}
+.btn{padding:9px 12px;border:none;border-radius:9px;font-weight:800;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.b-blue{background:#0284c7;color:#fff}.b-green{background:#16a34a;color:#fff}.b-red{background:#dc2626;color:#fff}.b-amber{background:#d97706;color:#fff}.b-gray{background:var(--pill);color:var(--txt);border:1px solid var(--brd)}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--pill);border:1px solid var(--brd);padding:4px 8px;border-radius:7px;font-size:12px;font-weight:700;margin:2px}
+.modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.7);z-index:2000;display:flex;align-items:center;justify-content:center;padding:12px}
+.modal{background:var(--card);border:1px solid var(--brd);border-radius:15px;width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.m-hdr{padding:11px 14px;border-bottom:1px solid var(--brd);display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.m-body{padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 15px;border-radius:99px;font-size:12px;font-weight:700;z-index:3000;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
-<div id="toast" style="position:fixed;top:-65px;left:50%;transform:translateX(-50%);background:#263238;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:999;transition:top .25s"></div>
-<div class="wrap">
-  <div class="hdr">
-    <div class="vl-logo" onclick="openHome()"><div class="vl-badge">VL<span>•</span>RU</div><div class="vl-sub">Отключения<br>Владивостока</div></div>
-    <div class="hicons">
-      <button class="ic-btn" onclick="toast('🔄 Обновлено');syncAll()">🔄</button>
-      <button class="ic-btn" onclick="openSearch()">🔍</button>
-      <button class="ic-btn" id="devHdrBtn" onclick="openDevOrLogin()">🚪</button>
-    </div>
+<div class="hdr"><div class="hdr-in">
+  <div class="brand" onclick="goHome()"><div class="badge">TAY</div><div><b style="font-size:15px">TAY•ОТКЛЮЧЕНИЯ</b><div style="font-size:11px;color:#94a3b8">Владивосток • Мониторинг ЖКХ</div></div></div>
+  <div style="display:flex;gap:5px">
+    <button class="h-btn" id="themeBtn" onclick="toggleTheme()" title="Сменить тему">☀️</button>
+    <button class="h-btn" onclick="syncCloud(true)" title="Обновить">🔄</button>
+    <button class="h-btn" onclick="openSearch()" title="Поиск адреса">🔍</button>
+    <button class="h-btn" id="authBtn" onclick="openAuth()">👤</button>
   </div>
-  <div class="main" id="mainView">Загрузка сводки по Владивостоку...</div>
-</div>
-<div class="modal" id="mainMod" onclick="if(event.target===this)closeMod()"><div class="mbox" id="modBody"></div></div>
+</div></div>
+<div class="wrap" id="app"></div>
+<div id="mSearch" class="modal-bg hidden"><div class="modal"><div class="m-hdr"><span>🔍 Поиск адреса или заявки</span><button class="b-gray" style="border-radius:50%;width:28px;height:28px;padding:0" onclick="closeM('mSearch')">✕</button></div><div class="m-body"><input id="sInp" placeholder="Введите улицу или дом (Толстого 30)..." oninput="paintSearch()"><div id="sList"></div></div></div></div>
+<div id="mAuth" class="modal-bg hidden"><div class="modal"><div class="m-hdr"><span>👤 Аккаунт TAY•ОТКЛЮЧЕНИЯ</span><button class="b-gray" style="border-radius:50%;width:28px;height:28px;padding:0" onclick="closeM('mAuth')">✕</button></div><div class="m-body" id="authBody"></div></div></div>
+<div id="mHouseInfo" class="modal-bg hidden"><div class="modal"><div class="m-hdr"><span>✏️ Информация о доме (ЦУП)</span><button class="b-gray" style="border-radius:50%;width:28px;height:28px;padding:0" onclick="closeM('mHouseInfo')">✕</button></div><div class="m-body" id="hiBody"></div></div></div>
+<div id="toast" class="toast hidden"></div>
 <script>
-const SB_URL="https://"+"psqyckmqtzspzqoqpzmf"+".supabase.co";
-const SB_KEY="sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr";
-const $=id=>document.getElementById(id);
-const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SB_URL = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
+const SB_KEY = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
+const H_SB = {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'};
+const DEV_PASS = 'tay2026';
 
-const CATS={
-  cold:{n:"Холодная вода",gen:"холодной воды",ico:"💧",bg:"#03a9f4"},
-  hot:{n:"Горячая вода",gen:"горячей воды",ico:"🔥",bg:"#ff7043"},
-  elec:{n:"Электричество",gen:"электричества",ico:"⚡",bg:"#7e57c2"},
-  heat:{n:"Отопление",gen:"отопления",ico:"♨️",bg:"#fbc02d"}
+const KM = {
+  hot:{n:'Горячая вода',no:'нет горячей воды',ico:'💧',cls:'k-hot',col:'#f97316'},
+  heat:{n:'Отопление',no:'нет отопления',ico:'🔥',cls:'k-heat',col:'#eab308'},
+  cold:{n:'Холодная вода',no:'нет холодной воды',ico:'🚰',cls:'k-cold',col:'#0ea5e9'},
+  el:{n:'Электричество',no:'нет электричества',ico:'⚡',cls:'k-el',col:'#7c3aed'}
 };
-const BASE_ORGS=[
-  "АО ВПЭС (электрические сети)","АО ВПЭС (тепловые сети)","КГУП «Приморский водоканал»",
-  "КГУП «Примтеплоэнерго»","АО «ДРСК» (Приморские электрические сети)","тепловые сети",
-  "ООО \"УК \"ПримКомСистемы\"","ООО «УК «Жилкомсервис»","Аварийная служба ООО \"ЖилКомСервис\"",
-  "ООО «УК «Эгершельд-ДВ»","ООО «УК «Орион»","ООО «УК «Оазис»","ООО «УК «Орбита»",
-  "ООО «ВостокРемГрупп» - участок \"Центр 1\"","ООО «Приморские коммунальные технологии»",
-  "ООО «УК «Бриз»","ООО «УК Ленинского района»","ООО «УК Первомайского района»",
-  "ООО «УК Советского района»","ООО «УК Фрунзенского района»","ООО «УК «Тихоокеанская»",
-  "ООО «УК «Вторая Речка»","ООО «УК «71-го микрорайона»","ООО «УК «Чуркин»",
-  "ООО «УК «Борисенко»","ООО «УК «Снеговая Падь»","ООО «УК «Зелёный Угол»",
-  "ООО «УК «Патрокл»","ООО «УК «Трудовая»","ООО «УК «Первореченская»",
-  "ООО «УК «Фрунзенская»","ООО «УК «Центральная»","АО «Дальневосточная генерирующая компания» (ДГК)",
-  "ФГБУ «ЦЖКУ» Минобороны России","ООО «Дальэнергосеть»","ООО «ВладТеплоСервис»"
-];
-const REASONS={
-  cold:["Ведутся ремонтные работы на сети водоснабжения","Порыв на магистральном водоводе, ведутся сварочные работы","Аварийно-восстановительные работы на сетях ХВС"],
-  hot:["Ведутся ремонтные работы на сети водоснабжения","Перекрыт стояк водоснабжения, требуются ремонтные работы","Ремонт бойлерной установки и трубопровода ГВС"],
-  elec:["Аварийное погашение на электроснабжении","Возгорание электропроводки, ведутся ремонтные работы","Аварийное отключение на трансформаторной подстанции"],
-  heat:["Порыв теплотрассы, проводится откачка воды и сварка","Планово-предупредительный ремонт на тепловом узле","Снижение параметров теплоносителя на магистрали"]
-};
-let houses=new Array(),outages=new Array(),reports=new Array();
-let cfg={heatOn:true,lastAutoAt:0,lastBotAt:0,lastPlanAt:0,lastCmtAt:0,customOrgs:new Array(),houseOrgs:{},neighbors:{}};
-let myHouseId=localStorage.getItem("vl_my_house")||"H1",isDev=localStorage.getItem("vl_is_dev")==="1";
-let homeTab="now",chartMode="24h",curView="home",curHouseId=null,curCat=null,curReqNum=null,houseSubTab="off";
-let catSubTab="addrs",allBlackoutsSort="fresh",allBlkTab="now",histCatFilter="all",onlyThisHouseCmt=false,replyToCmt="";
-let swState={hot:true,cold:true,elec:true,heat:true},devMultiAddrs=new Array(),addReqAddrs=new Array();
 
-const vlNow=()=>Date.now();
-function vlFmt(ts,withDate=false){
-  let opt={timeZone:"Asia/Vladivostok",hour:"2-digit",minute:"2-digit"};
-  if(withDate){opt.day="numeric";opt.month="short";}
-  return new Date(Number(ts||vlNow())).toLocaleString("ru-RU",opt);
+const KNOWN_ORGS = Array.of(
+  {key:'оборонэнерго',name:'АО «Оборонэнерго»',phones:Array.of('+7 (423) 241-70-30','+7 (423) 241-70-81 — Аварийная служба')},
+  {key:'впэс',name:'МУПВ «ВПЭС» (электрические сети)',phones:Array.of('+7 (423) 209-90-00 — Единый контакт-центр','+7 (423) 241-18-25 — Диспетчерская')},
+  {key:'дрск',name:'АО «ДРСК» Филиал «Приморские электрические сети»',phones:Array.of('8-800-100-03-97 — Горячая линия','+7 (423) 240-68-40 — Оперативная служба')},
+  {key:'водоканал',name:'КГУП «Приморский водоканал»',phones:Array.of('+7 (423) 200-5-777 — Круглосуточная диспетчерская')},
+  {key:'примтепло',name:'КГУП «Примтеплоэнерго»',phones:Array.of('+7 (423) 246-72-22 — Диспетчерская служба')},
+  {key:'дгк',name:'АО «ДГК» (Приморские тепловые сети)',phones:Array.of('+7 (423) 279-60-00 — Диспетчерская теплосетей')}
+);
+
+let houses = Array.of(), outages = Array.of(), reports = Array.of();
+let cfg = {realSyncOn:true, heatingSeason:true, customOrgs:Array.of(), neighbors:{}, botsOn:true, news:Array.of(), autoStreets:{}, houseMeta:{}, subs:{}};
+let view = 'home', subTab = 'now', listKind = 'all', listMode = 'addrs', sortBy = 'fresh';
+let curAddr = sessionStorage.getItem('tay_vl_addr') || '', curReqNum = '', histFlt = 'all', chartSpan = '24h';
+let devHouses = Array.of(), curUser = null;
+let houseToggles = {}, houseRateMap = {};
+
+try {
+  curUser = JSON.parse(localStorage.getItem('tay_vl_user') || 'null');
+  houseToggles = JSON.parse(localStorage.getItem('tay_vl_toggles') || '{}');
+  houseRateMap = JSON.parse(localStorage.getItem('tay_vl_rates') || '{}');
+} catch(e){}
+if (localStorage.getItem('tay_vl_theme') === 'dark') document.body.classList.add('dark');
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.add('hidden'),2600);}
+function isDev(){ return curUser && curUser.id === '@developer' && curUser.role === 'admin'; }
+
+function toggleTheme(){
+  const d = document.body.classList.toggle('dark');
+  localStorage.setItem('tay_vl_theme', d ? 'dark' : 'light');
+  $('themeBtn').textContent = d ? '🌙' : '☀️';
 }
-const vlHour=ts=>Number(new Date(Number(ts||vlNow())).toLocaleString("ru-RU",{timeZone:"Asia/Vladivostok",hour:"2-digit",hour12:false}))%24;
-const vlDayKey=ts=>new Date(Number(ts||vlNow())).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok"});
-const vlNowTimeStr=()=>new Date(vlNow()).toLocaleTimeString("ru-RU",{timeZone:"Asia/Vladivostok",hour:"2-digit",minute:"2-digit"});
-function agoTxt(ts){let m=Math.max(1,Math.floor((vlNow()-Number(ts||0))/60000));return m<60?(m+" мин. назад"):(Math.floor(m/60)+" ч. назад");}
-function plur(n,a,b,c){let m10=n%10,m100=n%100;return (m10===1&&m100!==11)?a:(m10>=2&&m10<=4&&(m100<10||m100>=20))?b:c;}
-function houseCountWord(n){return !n?"у всех есть":(n+" "+plur(n,"дом","дома","домов"));}
-function cmpHouseNum(a,b){let na=parseInt(String(a).replace(/\D+/g,""),10)||0,nb=parseInt(String(b).replace(/\D+/g,""),10)||0;return na!==nb?(na-nb):String(a).localeCompare(String(b),"ru");}
-function allOrgs(){let res=BASE_ORGS.slice();if(Array.isArray(cfg.customOrgs))cfg.customOrgs.forEach(o=>{if(o&&!res.includes(o))res.unshift(o);});return res;}
-function uniqReqCount(arr){let s=new Set();arr.forEach(o=>s.add(o.req_num||o.id));return s.size;}
-function hoursLeftWord(h){return h<=1?"в течение часа":("ещё "+h+" "+plur(h,"час","часа","часов"));}
-function fmtEndVl(endTs){
-  let e=Number(endTs||0);if(!e)return "время окончания неизвестно";
-  let remH=Math.max(1,Math.ceil((e-vlNow())/3600000));
-  return "нет до "+vlFmt(e,true)+" &nbsp;<span style='color:var(--sub);font-weight:400'>(актуально "+hoursLeftWord(remH)+")</span>";
-}
-function fmtPlanStartsIn(stTs){
-  let diffH=Math.max(1,Math.ceil((Number(stTs||vlNow())-vlNow())/3600000));
-  if(diffH<24)return "(начнётся через "+diffH+" "+plur(diffH,"час","часа","часов")+")";
-  let days=Math.max(1,Math.ceil(diffH/24));
-  return "(начнётся через "+days+" "+plur(days,"день","дня","дней")+")";
-}
-function fmtPlanVl(o){
-  let st=Number(o.started_at||vlNow()),en=Number(o.end_at||0);
-  let dSt=new Date(st).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-  return "не будет "+dSt+" с "+vlFmt(st)+" по "+(en?vlFmt(en):"неизвестно")+" &nbsp;<span style='color:var(--sub)'>"+fmtPlanStartsIn(st)+"</span>";
-}
-function fmtDurRu(ms){
-  let totalM=Math.max(1,Math.round(Math.max(0,ms)/60000)),h=Math.floor(totalM/60),m=totalM%60,res=new Array();
-  if(h>0)res.push(h+" "+plur(h,"час","часа","часов"));
-  if(m>0||!h)res.push(m+" "+plur(m,"минута","минуты","минут"));
-  return res.join(" ");
-}
-function toast(t){let e=$("toast");e.textContent=t;e.style.top="14px";clearTimeout(e._t);e._t=setTimeout(()=>e.style.top="-65px",2500);}
-function closeMod(){$("mainMod").style.display="none";}
-function openMod(html){$("modBody").innerHTML=html;$("mainMod").style.display="flex";}
-async function sb(path,method="GET",body=null){
-  try{
-    let opt={method,headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=representation"}};
-    if(body)opt.body=JSON.stringify(body);
-    let r=await fetch(SB_URL+"/rest/v1/"+path,opt);
-    if(!r.ok)return null;
-    let txt=await r.text();return txt?JSON.parse(txt):new Array();
-  }catch(e){return null;}
+$('themeBtn').textContent = document.body.classList.contains('dark') ? '🌙' : '☀️';
+
+async function sb(p, m='GET', b=null){
+  const u = SB_URL + '/rest/v1/' + (m==='POST' ? p + (p.includes('?')?'&':'?') + 'on_conflict=id' : p);
+  const res = await fetch(u, {method:m, headers:H_SB, body:b?JSON.stringify(b):null});
+  if (!res.ok) return null;
+  const tx = await res.text();
+  return tx ? JSON.parse(tx) : Array.of();
 }
 
-const activeKinds=()=>cfg.heatOn?["cold","hot","elec","heat"]:["cold","hot","elec"];
+function getOrgPhones(orgName){
+  const low = String(orgName||'').toLowerCase();
+  const hit = KNOWN_ORGS.find(x => low.includes(x.key));
+  return hit ? hit.phones : Array.of('+7 (423) 222-23-33 — ЕДДС г. Владивостока');
+}
+
+function vlHour(){
+  return new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Vladivostok'})).getHours();
+}
+
+function fmtDate(ms){
+  const d = new Date(Number(ms)||Date.now());
+  return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'Asia/Vladivostok'}) + ', ' + d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Vladivostok'});
+}
+
+function syncAuthBtn(){
+  const b = $('authBtn'); if(!b) return;
+  b.className = 'h-btn' + (isDev() ? ' dev' : '');
+  b.textContent = curUser ? (isDev() ? '🛠️ @Developer' : '👤 ' + curUser.username) : '👤 Войти';
+}
+syncAuthBtn();
 async function saveCfg(){
-  let r=await sb("vl_houses?id=eq.CFG_MAIN");
-  if(!Array.isArray(r)||!r.length)await sb("vl_houses","POST",{id:"CFG_MAIN",addr:"SYSTEM_CFG",district:JSON.stringify(cfg),subs:0,is_custom:false});
-  else await sb("vl_houses?id=eq.CFG_MAIN","PATCH",{district:JSON.stringify(cfg)});
-  if(Array.isArray(cfg.customOrgs))localStorage.setItem("vl_eternal_orgs",JSON.stringify(cfg.customOrgs));
+  await sb('vl_houses','POST',Array.of({id:'CFG_MAIN',addr:'CFG_MAIN',district:JSON.stringify(cfg)}));
 }
 
-async function syncAll(){
-  let [cfgRes,hs,osAct,osHist,rs]=await Promise.all([
-    sb("vl_houses?id=eq.CFG_MAIN"),
-    sb("vl_houses?id=neq.CFG_MAIN&select=*&limit=1000"),
-    sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),
-    sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),
-    sb("vl_reports?order=created_at.desc&limit=300")
-  ]);
-  let savedLocal=new Array();
-  try{savedLocal=JSON.parse(localStorage.getItem("vl_eternal_orgs")||"[]");}catch(e){}
-  if(Array.isArray(cfgRes)&&cfgRes[0]&&cfgRes[0].district){
-    try{cfg=Object.assign(cfg,JSON.parse(cfgRes[0].district));}catch(e){}
+async function syncCloud(man=false){
+  const [hl, ol, rl] = await Promise.all(Array.of(
+    sb('vl_houses?select=*&limit=2500'),
+    sb('vl_outages?select=*&order=started_at.desc&limit=2500'),
+    sb('vl_reports?select=*&order=created_at.desc&limit=500')
+  ));
+  if (Array.isArray(hl)){
+    const c = hl.find(x=>x.id==='CFG_MAIN');
+    if (c && c.district) try{ Object.assign(cfg, JSON.parse(c.district)); }catch(e){}
+    houses = hl.filter(x=>x.id!=='CFG_MAIN');
   }
-  if(Array.isArray(hs)){
-    let seen=new Set();
-    houses=hs.filter(x=>{if(!x.id||x.id==="CFG_MAIN")return false;let k=String(x.addr||"").trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true;});
-  }
-  if(Array.isArray(osAct)||Array.isArray(osHist)){
-    let map=new Map();(osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));outages=Array.from(map.values());
-  }
-  if(Array.isArray(rs))reports=rs;
-  let rec=new Set([...(Array.isArray(cfg.customOrgs)?cfg.customOrgs:new Array()),...savedLocal]);
-  outages.forEach(o=>{let g=String(o.org||"").trim();if(g&&g!=="—"&&!BASE_ORGS.includes(g))rec.add(g);});
-  cfg.customOrgs=Array.from(rec);
-  if(!window._autoBusy){window._autoBusy=true;try{await runAutomation();}finally{window._autoBusy=false;}}
-  if(curView!=="dev")repaint();
-}
-async function runAutomation(){
-  if(!houses.length)return;
-  let now=vlNow(),changed=false,needSave=false;
-  if(!Number(cfg.lastAutoAt||0)){cfg.lastAutoAt=now;needSave=true;}
-  if(!Number(cfg.lastBotAt||0)){cfg.lastBotAt=now;needSave=true;}
-  if(!Number(cfg.lastPlanAt||0)){cfg.lastPlanAt=now;needSave=true;}
-  if(!Number(cfg.lastCmtAt||0)){cfg.lastCmtAt=now;needSave=true;}
-  if(needSave)await saveCfg();
+  if (Array.isArray(ol)) outages = ol;
+  if (Array.isArray(rl)) reports = rl;
 
-  for(let o of outages){
-    if(o.status==="planned"&&now>=Number(o.started_at||0)){
-      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"active"});o.status="active";changed=true;
-    }else if(o.status==="active"&&Number(o.end_at||0)>0&&now>=Number(o.end_at)){
-      await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"closed"});o.status="closed";changed=true;
+  await checkAutoStreetNews();
+  await runSmartBots();
+  paint();
+  if (man) toast('✅ Данные обновлены');
+}
+
+async function checkAutoStreetNews(){
+  const act = outages.filter(o=>o.status==='active');
+  const bySt = {};
+  act.forEach(o => {
+    const st = String(o.addr||'').replace(/\s+\d+.*$/,'').trim();
+    if (!st || st.length < 4) return;
+    bySt[st] = bySt[st] || {addrs:new Set(), kind:o.kind};
+    bySt[st].addrs.add(o.addr);
+  });
+  let changed = false;
+  const now = Date.now();
+  Object.keys(bySt).forEach(st => {
+    const cnt = bySt[st].addrs.size;
+    const prev = Number((cfg.autoStreets||{})[st] || 0);
+    if (cnt >= 10 && now - prev > 6 * 3600000) {
+      cfg.autoStreets = cfg.autoStreets || {};
+      cfg.autoStreets[st] = now;
+      const kTxt = (KM[bySt[st].kind]||KM.el).n.toLowerCase();
+      cfg.news = Array.of({
+        id:'N_AUTO_'+now+'_'+Math.random().toString(36).slice(2,6),
+        title:'⚠️ На '+st+', похоже, массовая авария',
+        text:'Зафиксировано одновременное отключение ('+kTxt+') сразу в '+cnt+' домах по улице '+st+'. Аварийные бригады уже работают на участке.',
+        author:'Авто-мониторинг ЦУП',
+        img:'',
+        created_at:now
+      }).concat(cfg.news||Array.of()).slice(0,40);
+      changed = true;
     }
-  }
-
-  let orgs=allOrgs();
-  if(now-Number(cfg.lastAutoAt)>(12+Math.random()*3)*3600000){
-    cfg.lastAutoAt=now;await saveCfg();
-    let baseH=houses[Math.floor(Math.random()*houses.length)],stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
-    let pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));if(!pool.length)pool=[baseH];
-    let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*3)));
-    let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],rsn=REASONS[k][Math.floor(Math.random()*REASONS[k].length)],org=orgs[Math.floor(Math.random()*orgs.length)];
-    let req="№"+(171000+Math.floor(Math.random()*9000)),endAt=now+(2+Math.floor(Math.random()*10))*3600000;
-    for(let i=0;i<picked.length;i++)await sb("vl_outages","POST",{id:"O_AU_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:rsn,org,req_num:req,status:"active",started_at:now,end_at:endAt,is_mass:picked.length>1});
-    changed=true;
-  }
-
-  if(now-Number(cfg.lastBotAt)>(7+Math.random()*3)*3600000){
-    cfg.lastBotAt=now;await saveCfg();
-    let h=houses[Math.floor(Math.random()*houses.length)],ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)];
-    let rep={id:"R_BT_"+now,house_id:h.id,addr:h.addr,kind:k,details:"Подъезд "+(1+Math.floor(Math.random()*4))+", кв. "+(1+Math.floor(Math.random()*120)),status:"new",is_bot:true,created_at:now};
-    await sb("vl_reports","POST",rep);reports.unshift(rep);await checkMassOutage(h,k);changed=true;
-  }
-
-  if(now-Number(cfg.lastPlanAt)>(48+Math.random()*12)*3600000){
-    cfg.lastPlanAt=now;await saveCfg();
-    let d=new Date(now+10*3600000);d.setUTCDate(d.getUTCDate()+1+Math.floor(Math.random()*3));
-    let wd=d.getUTCDay();if(wd===6)d.setUTCDate(d.getUTCDate()+2);else if(wd===0)d.setUTCDate(d.getUTCDate()+1);
-    let iso=d.toISOString().slice(0,10),stAt=Date.parse(iso+"T09:00:00+10:00"),enAt=Date.parse(iso+"T17:00:00+10:00");
-    let baseH=houses[Math.floor(Math.random()*houses.length)],stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
-    let pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));if(!pool.length)pool=[baseH];
-    let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*3)));
-    let ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],org=orgs[Math.floor(Math.random()*orgs.length)],req="№"+(173000+Math.floor(Math.random()*6000));
-    for(let i=0;i<picked.length;i++)await sb("vl_outages","POST",{id:"O_PL_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:"Плановое отключение ("+CATS[k].n.toLowerCase()+")",org,req_num:req,status:"planned",started_at:stAt,end_at:enAt,is_mass:picked.length>1});
-    changed=true;
-  }
-
-  let act=outages.filter(o=>o.status==="active");
-  if(act.length&&now-Number(cfg.lastCmtAt)>(100+Math.floor(Math.random()*80))*60000){
-    cfg.lastCmtAt=now;await saveCfg();
-    let o=act[Math.floor(Math.random()*act.length)],stP=String(o.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase();
-    let stH=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));
-    let pickH=stH.length?stH[Math.floor(Math.random()*stH.length)]:{id:o.house_id,addr:o.addr};
-    let isFem=Math.random()<0.5;
-    let names=isFem?["Алина","София","Екатерина","Ольга","Наталья","Виктория"]:["Дмитрий","Максим","Артём","Сергей","Игорь","Алексей"];
-    let bank=isFem?{
-      cold:["Звонила в Примводоканал, сказали бригада уже копает на вводе.","Хорошо пятилитровку воды с вечера набрала!","Опять без предупреждения холодную отключили."],
-      hot:["Бойлер спасает, но с такой погодой без горячей воды тяжко.","В диспетчерской сказали идут сварочные работы на теплотрассе."],
-      elec:["Половина улицы без света сидит, в ВПЭС сказали выбило фидер.","Хорошо телефон успела зарядить до отключения."],
-      heat:["Батареи ледяные, пришлось обогреватель доставать.","Надеюсь до ночи отопление вернут, ветер с моря."]
-    }:{
-      cold:["Звонил в Примводоканал, сказали бригада уже копает на вводе.","Хорошо пятилитровку воды с вечера набрал!","Опять без предупреждения холодную отключили."],
-      hot:["Бойлер спасает, но с такой погодой без горячей воды тяжко.","В диспетчерской сказали идут сварочные работы на теплотрассе."],
-      elec:["Половина улицы без света сидит, в ВПЭС сказали выбило фидер.","Хорошо телефон успел зарядить до отключения."],
-      heat:["Батареи ледяные, пришлось обогреватель доставать.","Надеюсь до ночи отопление вернут, ветер с моря."]
-    };
-    let msg=(bank[o.kind]||bank.cold)[Math.floor(Math.random()*3)];
-    await sb("vl_reports","POST",{id:"C_"+now,house_id:pickH.id,addr:pickH.addr,kind:o.kind,details:"CMT|"+names[Math.floor(Math.random()*names.length)]+"||0|0|"+msg,status:"cmt",is_bot:true,created_at:now});
-    changed=true;
-  }
-
-  if(changed){
-    let [osAct,osHist,rs]=await Promise.all([sb("vl_outages?status=in.(active,planned)&order=started_at.desc&limit=500"),sb("vl_outages?status=eq.closed&order=started_at.desc&limit=200"),sb("vl_reports?order=created_at.desc&limit=300")]);
-    let map=new Map();(osAct||[]).concat(osHist||[]).forEach(o=>map.set(o.id,o));outages=Array.from(map.values());
-    if(Array.isArray(rs))reports=rs;
-  }
+  });
+  if (changed) await saveCfg();
 }
 
-async function checkMassOutage(h,k){
-  let now=vlNow(),same=reports.filter(r=>r.house_id===h.id&&r.kind===k&&r.status==="new"&&!String(r.details||"").startsWith("CMT|")&&now-Number(r.created_at)<6*3600000);
-  if(same.length>=3&&!outages.some(o=>o.house_id===h.id&&o.kind===k&&o.status==="active")){
-    let nm={cold:"Массовое отключение холодного водоснабжения",elec:"Массовое отключение электроснабжения",heat:"Массовое отключение отопления",hot:"Массовое отключение горячего водоснабжения"};
-    await sb("vl_outages","POST",{id:"O_MASS_"+now,house_id:h.id,addr:h.addr,district:h.district,kind:k,reason:nm[k],org:"—",req_num:"№"+(172000+Math.floor(Math.random()*9000)),status:"active",started_at:now,end_at:0,is_mass:true});
-    for(let r of same)await sb("vl_reports?id=eq."+encodeURIComponent(r.id),"PATCH",{status:"approved"});
-  }
+async function runSmartBots(){
+  if (!cfg.botsOn || !houses.length) return;
+  const h = vlHour();
+  if (h >= 3 && h <= 5) return;
+  const prob = (h >= 14 && h <= 16) ? 0.55 : ((h >= 10 && h <= 18) ? 0.30 : ((h >= 7 && h <= 22) ? 0.14 : 0.04));
+  const lastBot = Number(cfg.lastBotAt || 0);
+  if (Date.now() - lastBot < 18 * 60000 || Math.random() > prob) return;
+  cfg.lastBotAt = Date.now();
+  const act = outages.filter(o=>o.status==='active');
+  const pool = act.length ? act : houses;
+  const pick = pool[Math.floor(Math.random()*pool.length)];
+  const addr = pick.addr; if (!addr) return;
+  const kind = pick.kind || Array.of('hot','cold','el','heat')[Math.floor(Math.random()*4)];
+  const names = Array.of('@alex_vl','@marina25','@dima_dv','@olga_vdk','@sergey_125','@irina_vl','@artem_dv');
+  const msgs = Array.of('Подтверждаю, по адресу '+addr+' действительно нет подачи!','Когда ориентировочно дадут?','В соседнем подъезде тоже пусто, ждём бригаду.','Только что пропало, проверил щиток/краны.');
+  const rep = {
+    id:'R_BOT_'+Date.now(), addr, kind,
+    user_name:names[Math.floor(Math.random()*names.length)],
+    comment:msgs[Math.floor(Math.random()*msgs.length)],
+    status:'bot_info', is_bot:true, created_at:Date.now()
+  };
+  await sb('vl_reports','POST',Array.of(rep));
+  reports.unshift(rep);
+  await saveCfg();
 }
 
-function openHome(){curView="home";repaint();}
-function openHouse(id){myHouseId=id;localStorage.setItem("vl_my_house",id);curView="house";curHouseId=id;houseSubTab="off";repaint();}
-function openCatList(k){curView="cat";curCat=k;catSubTab="addrs";repaint();}
-function openReqCard(req){curView="req";curReqNum=req;repaint();}
-function openPlannedList(){curView="planned";repaint();}
-
-function repaint(){
-  let ae=document.activeElement;
-  if(ae&&["INPUT","TEXTAREA","SELECT"].includes(ae.tagName))return;
-  if(curView==="dev")return;
-  $("devHdrBtn").textContent=isDev?"🛠️":"🚪";
-  if(curView==="house"&&curHouseId)renderHouse(curHouseId);
-  else if(curView==="cat"&&curCat)renderCat(curCat);
-  else if(curView==="req"&&curReqNum)renderReqCard(curReqNum);
-  else if(curView==="planned")renderPlanned();
-  else if(curView==="allblk")renderAllBlackouts();
-  else renderHome();
+function goHome(){ view='home'; paint(); }
+function openHouse(addr){
+  if (!addr) return;
+  curAddr = addr;
+  try { sessionStorage.setItem('tay_vl_addr', addr); } catch(e){}
+  view = 'house'; histFlt = 'all'; paint();
+}
+function openReq(num){ curReqNum = String(num||''); view = 'req'; paint(); }
+function openList(tab, kind='all', mode='addrs'){
+  subTab = tab; listKind = kind; listMode = mode; view = 'list'; paint();
 }
 
-function renderHome(){
-  let myH=houses.find(x=>x.id===myHouseId)||houses[0]||{id:"H1",addr:"Толстого ул. 45",district:"Ленинский район"};
-  let now=vlNow(),todayStr=vlDayKey(now),curH=vlHour(now);
-  let actOut=outages.filter(o=>o.status==="active"),todayOut=outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr),planOut=outages.filter(o=>o.status==="planned");
-  let list=(homeTab==="now")?actOut:todayOut,realReps=reports.filter(r=>!String(r.details||"").startsWith("CMT|"));
+function renderChart(filterAddr=null){
+  const now = Date.now();
+  const cols = chartSpan === '60m' ? 12 : 24;
+  const step = chartSpan === '60m' ? 5*60000 : 3600000;
+  const rel = reports.filter(r => !filterAddr || r.addr === filterAddr);
+  let maxC = 1;
+  const buckets = Array.from({length:cols}, (_,i) => {
+    const t2 = now - (cols - 1 - i) * step, t1 = t2 - step;
+    const sub = rel.filter(r => Number(r.created_at) >= t1 && Number(r.created_at) < t2);
+    if (sub.length > maxC) maxC = sub.length;
+    return sub;
+  });
+  const bars = buckets.map(b => {
+    const segs = Array.of('cold','hot','heat','el').map(k => {
+      const c = b.filter(x=>x.kind===k).length;
+      return c ? '<div style="height:'+Math.max(4,Math.round(c/maxC*46))+'px;background:'+KM[k].col+';border-radius:2px"></div>' : '';
+    }).join('');
+    return '<div class="c-col">'+(segs||'<div style="height:3px;background:var(--brd);border-radius:2px"></div>')+'</div>';
+  }).join('');
+  return '<div class="row-sb" style="margin-bottom:4px"><b style="font-size:15px">Аварийность по жалобам</b>' +
+    '<div style="display:flex;gap:4px"><button class="pill '+(chartSpan==='24h'?'act':'')+'" onclick="chartSpan=\'24h\';paint()">24 часа</button>' +
+    '<button class="pill '+(chartSpan==='60m'?'act':'')+'" onclick="chartSpan=\'60m\';paint()">60 минут</button></div></div>' +
+    '<div class="chart">'+bars+'</div>';
+}
 
-  let h="<div class='row-sb' style='margin-bottom:14px'><button class='lnk' style='font-weight:600' onclick='openHouse(\""+myH.id+"\")'>"+esc(myH.addr)+"</button><button class='lnk' style='font-size:13px' onclick='openSearch()'>[ другой адрес ]</button></div>";
-  h+="<h2 style='font-size:21px;font-weight:700;margin-bottom:6px'>Аварийность по жалобам</h2>";
-  h+="<div style='margin-bottom:6px'><button class='lnk' style='font-size:13px' onclick='chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome()'>"+(chartMode==="24h"?"24 часа":"60 минут")+"</button> <span style='font-size:12px;color:var(--sub)'>(Владивосток: "+vlFmt(now)+")</span></div>";
-  h+="<div class='bars' ontouchstart='window._tx=event.touches[0].clientX' ontouchend='if(Math.abs(event.changedTouches[0].clientX-window._tx)>35){chartMode=chartMode===\"24h\"?\"60m\":\"24h\";renderHome();}'>";
-  if(chartMode==="24h"){
-    for(let i=23;i>=0;i--){let hr=(curH-i+24)%24,tFrom=now-(i+1)*3600000,tTo=now-i*3600000,segs="";activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+="<div class='seg' style='height:"+Math.min(18,cnt*6)+"px;background:"+CATS[k].bg+"'></div>";});h+="<div class='bcol' title='"+hr+":00'>"+segs+"</div>";}
-  }else{
-    for(let i=29;i>=0;i--){let tFrom=now-(i+1)*120000,tTo=now-i*120000,segs="";activeKinds().forEach(k=>{let cnt=realReps.filter(r=>r.kind===k&&Number(r.created_at)>=tFrom&&Number(r.created_at)<tTo).length+outages.filter(o=>o.status!=="planned"&&o.kind===k&&Number(o.started_at)>=tFrom&&Number(o.started_at)<tTo).length;if(cnt>0)segs+="<div class='seg' style='height:"+Math.min(24,cnt*12)+"px;background:"+CATS[k].bg+"'></div>";});h+="<div class='bcol'>"+segs+"</div>";}
+function paintHome(){
+  const myAddr = localStorage.getItem('tay_my_addr') || (houses[0] && houses[0].addr) || 'Партизанский пр-кт 36';
+  const act = outages.filter(o=>o.status==='active');
+  const todayStart = new Date(new Date().toLocaleDateString('en-US',{timeZone:'Asia/Vladivostok'})).getTime();
+  const todayList = outages.filter(o=>Number(o.started_at)>=todayStart || o.status==='active');
+  const planList = outages.filter(o=>o.status==='planned');
+  const allUniqAddrs = new Set(outages.map(o=>o.addr)).size;
+  const nowReqCnt = new Set(act.map(o=>o.req_num||o.id)).size;
+  const todayReqCnt = new Set(todayList.map(o=>o.req_num||o.id)).size;
+
+  const kindsOrder = Array.of('hot','heat','cold','el').map(k => {
+    const cnt = new Set(act.filter(o=>o.kind===k).map(o=>o.addr)).size;
+    return {k, cnt};
+  }).sort((a,b)=>b.cnt - a.cnt);
+
+  const sysRows = kindsOrder.map(({k, cnt}) => {
+    const m = KM[k];
+    const rTxt = cnt > 0 ? ('<b>'+cnt+' домов</b>') : '<span style="color:var(--mut)">у всех есть</span>';
+    return '<div class="row-sb" style="padding:10px 0;border-bottom:1px solid var(--brd);cursor:pointer" onclick="openList(\'now\',\''+k+'\',\'addrs\')">' +
+      '<div style="display:flex;align-items:center;gap:10px"><div class="k-ico '+m.cls+'">'+m.ico+'</div>' +
+      '<span class="'+(cnt>0?'lnk':'')+'" style="font-size:15px">'+(cnt>0?m.no:m.n)+'</span></div>' +
+      '<div style="font-size:14px">'+rTxt+'</div></div>';
+  }).join('');
+
+  const newsHtml = (cfg.news||Array.of()).slice(0,12).map(n =>
+    '<div class="card" style="padding:11px"><div class="row-sb" style="margin-bottom:4px"><b style="font-size:14px">'+esc(n.title)+'</b>' +
+    (isDev()?'<button class="lnk" style="color:#dc2626;font-size:12px" onclick="delNews(\''+n.id+'\')">✕</button>':'')+'</div>' +
+    (n.img?'<img src="'+esc(n.img)+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin:6px 0">':'') +
+    '<div style="font-size:13px;line-height:1.4">'+esc(n.text)+'</div>' +
+    '<div style="font-size:11px;color:var(--mut);margin-top:6px">'+esc(n.author||'ЦУП Владивосток')+' • '+fmtDate(n.created_at)+'</div></div>'
+  ).join('') || '<div style="font-size:12px;color:var(--mut)">Пока нет новостей. Сводки появятся автоматически или от @Developer.</div>';
+
+  $('app').innerHTML =
+    '<div class="card"><div class="row-sb" style="margin-bottom:8px"><button class="lnk" style="font-size:14px" onclick="openHouse(\''+esc(myAddr)+'\')">🏠 '+esc(myAddr)+'</button>' +
+    '<button class="lnk" style="font-size:12px" onclick="openSearch()">[ другой адрес ]</button></div>' + renderChart(null) + '</div>' +
+    '<div class="card"><h2 style="font-size:19px;margin-bottom:6px">Сейчас в городе</h2>' + sysRows +
+    '<div style="padding-top:10px;font-size:13px;line-height:1.7"><b>Сегодня:</b> ' +
+      '<button class="lnk" onclick="openList(\'now\',\'all\',\'reqs\')">отключения СЕЙЧАС ('+nowReqCnt+')</button> • ' +
+      '<button class="lnk" onclick="openList(\'today\',\'all\',\'reqs\')">отключения ЗА СЕГОДНЯ ('+todayReqCnt+')</button> • ' +
+      '<button class="lnk" onclick="openList(\'all\',\'all\',\'addrs\')">общая сводка ('+allUniqAddrs+')</button> • ' +
+      '<button class="lnk" onclick="openList(\'planned\',\'all\',\'reqs\')">плановые ('+planList.length+')</button>' +
+    '</div></div>' +
+    (isDev()?'<button class="btn b-blue" style="width:100%;margin-bottom:10px" onclick="view=\'dev\';paint()">🛠️ Открыть панель диспетчера (@Developer)</button>':'') +
+    '<div class="card"><div class="row-sb" style="margin-bottom:8px"><b style="font-size:16px">📰 Новости ЖКХ Владивостока</b>' +
+    (isDev()?'<button class="btn b-green" style="padding:5px 10px;font-size:12px" onclick="view=\'dev\';paint()">+ Пост / фото</button>':'')+'</div>' + newsHtml + '</div>';
+}
+function getFilteredOutages(){
+  const todayStart = new Date(new Date().toLocaleDateString('en-US',{timeZone:'Asia/Vladivostok'})).getTime();
+  let list = outages.slice();
+  if (subTab === 'now') list = list.filter(o=>o.status==='active');
+  else if (subTab === 'today') list = list.filter(o=>Number(o.started_at)>=todayStart || o.status==='active');
+  else if (subTab === 'planned') list = list.filter(o=>o.status==='planned');
+  if (listKind !== 'all') list = list.filter(o=>o.kind===listKind);
+  return list;
+}
+
+function durText(o){
+  const st = Number(o.started_at)||Date.now();
+  const en = Number(o.end_at)||Date.now();
+  const hrs = Math.max(1, Math.round((en - st)/3600000));
+  return hrs + (hrs===1?' час':(hrs<5?' часа':' часов'));
+}
+
+function paintList(){
+  const list = getFilteredOutages();
+  const uniqAddrs = Array.from(new Set(list.map(o=>o.addr)));
+  const byReq = {};
+  list.forEach(o => {
+    const k = o.req_num || o.id;
+    if (!byReq[k]) byReq[k] = Object.assign({}, o, {addrs:Array.of()});
+    if (!byReq[k].addrs.includes(o.addr)) byReq[k].addrs.push(o.addr);
+  });
+  let reqs = Object.values(byReq);
+  if (sortBy === 'big') reqs.sort((a,b)=>b.addrs.length - a.addrs.length);
+  else if (sortBy === 'long') reqs.sort((a,b)=>((Number(b.end_at)||Date.now())-(Number(b.started_at)||0)) - ((Number(a.end_at)||Date.now())-(Number(a.started_at)||0)));
+  else reqs.sort((a,b)=>Number(b.started_at) - Number(a.started_at));
+
+  const topNav = '<div style="font-size:13px;margin-bottom:10px"><button class="lnk" onclick="goHome()">← к общей сводке</button> | ' +
+    '<button class="'+(subTab==='now'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="subTab=\'now\';paintList()">сейчас</button> | ' +
+    '<button class="'+(subTab==='today'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="subTab=\'today\';paintList()">за сегодня</button> | ' +
+    '<button class="'+(subTab==='planned'?'':'lnk')+'" style="font-weight:800;background:none;border:none;color:inherit" onclick="subTab=\'planned\';paintList()">планируются</button></div>';
+
+  const title = listKind !== 'all' ? ('<div style="display:flex;align-items:center;gap:9px;margin-bottom:10px"><div class="k-ico '+KM[listKind].cls+'">'+KM[listKind].ico+'</div><h2 style="font-size:19px">'+KM[listKind].no+'</h2></div>') : '';
+
+  const modeBar = '<div class="row-sb" style="margin-bottom:10px"><div style="display:flex;gap:6px">' +
+    '<button class="pill '+(listMode==='addrs'?'act':'')+'" onclick="listMode=\'addrs\';paintList()">'+uniqAddrs.length+' адресов</button>' +
+    '<button class="pill '+(listMode==='reqs'?'act':'')+'" onclick="listMode=\'reqs\';paintList()">'+reqs.length+' отключений</button></div>' +
+    (listMode==='reqs' ? '<div style="font-size:12px">сверху: <button class="lnk" onclick="sortBy=\'fresh\';paintList()">свежие</button> <button class="lnk" onclick="sortBy=\'big\';paintList()">большие</button> <button class="lnk" onclick="sortBy=\'long\';paintList()">долгие</button></div>' : '') + '</div>';
+
+  let body = '';
+  if (listMode === 'addrs') {
+    const byDist = {};
+    uniqAddrs.forEach(a => {
+      const h = houses.find(x=>x.addr===a);
+      const dist = (h && h.district && !h.district.startsWith('{')) ? h.district : 'Ленинский район';
+      byDist[dist] = byDist[dist] || Array.of();
+      byDist[dist].push(a);
+    });
+    body = Object.keys(byDist).sort().map(dist => {
+      const addrs = byDist[dist];
+      const byStreet = {};
+      addrs.forEach(a => {
+        const m = a.match(/^(.+?)\s+(\d+.*)$/);
+        const st = m ? m[1] : a, num = m ? m[2] : '';
+        byStreet[st] = byStreet[st] || Array.of();
+        byStreet[st].push({full:a, num});
+      });
+      const stHtml = Object.keys(byStreet).sort().map(st => {
+        const links = byStreet[st].map(x => '<button class="lnk" onclick="openHouse(\''+esc(x.full)+'\')">'+esc(x.num||x.full)+'</button>').join(', ');
+        return '<div style="padding:4px 0;font-size:14px;line-height:1.5"><b>'+esc(st)+'</b> '+links+'</div>';
+      }).join('');
+      return '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">'+esc(dist)+' ('+addrs.length+')</h3>'+stHtml+'</div>';
+    }).join('') || '<div class="card" style="color:var(--mut)">По выбранному фильтру отключений нет.</div>';
+  } else {
+    body = reqs.map(r => {
+      const m = KM[r.kind]||KM.el;
+      return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div class="k-ico '+m.cls+'" style="width:26px;height:26px;font-size:13px">'+m.ico+'</div><b>'+m.n.toLowerCase()+'</b></div>' +
+        '<div class="row-sb" style="font-size:13px;margin-bottom:5px"><b>'+fmtDate(r.started_at)+'</b><span style="color:#dc2626;font-weight:700">'+durText(r)+'</span>' +
+        '<button class="lnk" onclick="openReq(\''+esc(r.req_num||r.id)+'\')">'+r.addrs.length+' адреса</button></div>' +
+        '<div style="font-size:13px;line-height:1.4">'+esc(r.reason||'Аварийно-восстановительные работы')+' (<button class="lnk" onclick="openReq(\''+esc(r.req_num||r.id)+'\')">'+esc(r.req_num||r.id)+'</button>)</div>' +
+        '<div style="font-size:12px;color:var(--mut);margin-top:4px">'+esc(r.org||'МУПВ «ВПЭС»')+'</div></div>';
+    }).join('') || '<div class="card" style="color:var(--mut)">Отключений не найдено.</div>';
   }
-  h+="</div><div style='display:flex;justify-content:center;gap:8px;padding:8px 0 4px'><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="24h"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"24h\";renderHome()'></span><span style='width:8px;height:8px;border-radius:50%;cursor:pointer;background:"+(chartMode==="60m"?"#1565c0":"#cfd8dc")+"' onclick='chartMode=\"60m\";renderHome()'></span></div>";
 
-  h+="<h2 style='font-size:21px;font-weight:700;margin:14px 0 8px'>"+(homeTab==="now"?"Сейчас в городе":"Всего за сегодня")+"</h2>";
-  activeKinds().slice().sort((a,b)=>list.filter(o=>o.kind===b).length-list.filter(o=>o.kind===a).length).forEach(k=>{
-    let cnt=list.filter(o=>o.kind===k).length;
-    let lbl=cnt>0?("<span class='lnk' style='text-decoration:underline'>нет "+CATS[k].gen+"</span>"):("<span style='font-size:14px'>"+CATS[k].n.toLowerCase()+"</span>");
-    h+="<div class='cat-row' onclick='openCatList(\""+k+"\")'><div class='cat-l'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span>"+lbl+"</div><span style='font-size:14px;color:"+(cnt?"var(--txt)":"var(--sub)")+"'>"+houseCountWord(cnt)+"</span></div>";
+  $('app').innerHTML = topNav + title + modeBar + body;
+}
+
+function paintReq(){
+  const items = outages.filter(o => String(o.req_num||o.id) === curReqNum);
+  const first = items[0];
+  if (!first) return goHome();
+  const m = KM[first.kind]||KM.el;
+  const phones = getOrgPhones(first.org);
+  const endTxt = Number(first.end_at) > 0 ? ('до ' + fmtDate(first.end_at)) : 'время окончания неизвестно';
+
+  const byDist = {};
+  items.forEach(o => {
+    const h = houses.find(x=>x.addr===o.addr);
+    const dist = (h && h.district && !h.district.startsWith('{')) ? h.district : 'Ленинский район';
+    byDist[dist] = byDist[dist] || Array.of();
+    if (!byDist[dist].includes(o.addr)) byDist[dist].push(o.addr);
   });
 
-  let actReqs=uniqReqCount(actOut),planReqs=uniqReqCount(planOut);
-  h+="<div class='tabs-line'><span>Сегодня:</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderHome()'>сейчас в городе</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderHome()'>общая сводка ("+todayOut.length+")</button>";
-  if(actReqs>0)h+="<span>|</span><button class='lnk' onclick='curView=\"allblk\";repaint()'>отключения — "+actReqs+"</button>";
-  if(planReqs>0)h+="<span>|</span><button class='lnk' onclick='openPlannedList()'>плановые — "+planReqs+"</button>";
-  h+="</div>";
-  if(isDev)h+="<button class='btn' style='margin-top:8px' onclick='curView=\"dev\";renderDev()'>🛠️ Открыть панель разработчика (Заявки и жалобы)</button>";
-  $("mainView").innerHTML=h;
-}
-function groupByDistrictHtml(list){
-  let isReq=(curView==="req"),maxEnd=isReq?list.reduce((mx,o)=>Math.max(mx,Number(o.end_at||0)),0):0,byD={},out="";
-  list.forEach(o=>{let d=o.district||"Ленинский район";if(!byD[d])byD[d]=new Array();byD[d].push(o);});
-  Object.keys(byD).sort((a,b)=>a.localeCompare(b,"ru")).forEach(d=>{
-    let arr=byD[d],bySt={},seenH=new Set(),cnt=0;
-    arr.forEach(o=>{
-      if(!isReq){if(seenH.has(o.house_id))return;seenH.add(o.house_id);}
-      cnt++;
-      let p=String(o.addr||"").trim().split(" "),num=p.pop()||"1",st=p.join(" ")||o.addr;
-      let strike=isReq&&(o.status==="closed")&&(list.some(x=>x.status==="active"||x.status==="planned")||(maxEnd>0&&Number(o.end_at||0)>0&&(maxEnd-Number(o.end_at||0)>=120000)));
-      if(!bySt[st])bySt[st]=new Array();
-      bySt[st].push({num,id:o.house_id,strike});
-    });
-    out+="<h3 style='font-size:18px;margin:14px 0 6px'>"+esc(d)+" ("+cnt+")</h3>";
-    Object.keys(bySt).sort((a,b)=>a.localeCompare(b,"ru")).forEach(st=>{
-      let links=bySt[st].slice().sort((x,y)=>cmpHouseNum(x.num,y.num)).map(x=>x.strike?("<s style='color:var(--sub);cursor:pointer' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</s>"):("<button class='lnk' style='font-weight:600' onclick='openHouse(\""+x.id+"\")'>"+esc(x.num)+"</button>")).join(", ");
-      out+="<div style='font-size:14px;line-height:1.6;margin-bottom:4px'><b>"+esc(st)+"</b> &nbsp;"+links+"</div>";
-    });
-  });
-  return out;
+  const distHtml = Object.keys(byDist).sort().map(dist => {
+    const links = byDist[dist].map(a => '<button class="lnk" style="margin-right:8px" onclick="openHouse(\''+esc(a)+'\')">'+esc(a)+'</button>').join('');
+    return '<div style="margin-top:10px"><b style="font-size:15px">'+esc(dist)+' ('+byDist[dist].length+')</b><div style="margin-top:4px;line-height:1.7">'+links+'</div></div>';
+  }).join('');
+
+  $('app').innerHTML =
+    '<div style="margin-bottom:10px"><button class="lnk" onclick="openList(\'now\',\'all\',\'reqs\')">← к отключениям</button></div>' +
+    '<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="k-ico '+m.cls+'">'+m.ico+'</div><h2 style="font-size:19px">Отключение: '+m.n.toLowerCase()+'</h2></div>' +
+    '<div style="font-size:13px;margin-bottom:6px"><b>с '+fmtDate(first.started_at)+'</b> • <span style="color:#dc2626;font-weight:700">'+esc(endTxt)+'</span></div>' +
+    '<div style="font-size:14px;margin-bottom:8px">'+esc(first.reason||'Восстановительные работы на сетях')+' ('+esc(curReqNum)+')</div>' +
+    '<div style="font-size:13px;font-weight:700;color:var(--lnk)">'+esc(first.org||'МУПВ «ВПЭС»')+'</div>' +
+    phones.map(ph => '<div style="font-size:13px;margin-top:3px">📞 <a class="lnk-plain" href="tel:'+ph.replace(/[^+\d]/g,'')+'">'+esc(ph)+'</a></div>').join('') +
+    '</div><div class="card"><h3 style="font-size:17px">Адреса ('+items.length+')</h3>'+distHtml+'</div>';
 }
 
-function renderBlackoutCardsHtml(list,sortMode="fresh"){
-  let byReq={};list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req].find(x=>x.status==="active"||x.status==="planned")||byReq[req][0]}));
-  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
-  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
-  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
-
-  let now=vlNow(),out="";
-  groups.forEach(({req,grp,m})=>{
-    let c=CATS[m.kind]||CATS.cold,stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
-    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
-    let durH=Math.max(1,Math.round((enTs?(enTs-stTs):(now-stTs))/3600000));
-    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
-    let hIds=new Set(grp.map(x=>x.house_id));
-    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=stTs-3600000).length;
-    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
-    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
-    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
-    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
-  });
-  return out;
+function getHouseInfoObj(addr){
+  const saved = (cfg.houseMeta && cfg.houseMeta[addr]) || {};
+  return {
+    zip: saved.zip || '690091', year: saved.year || '1984', wall: saved.wall || 'панельные',
+    floors: saved.floors || '9', entrances: saved.entrances || '4', areaAll: saved.areaAll || '5420.0',
+    areaLive: saved.areaLive || '4180.5', uk: saved.uk || 'ООО «УК Ленинского района»',
+    heatSys: saved.heatSys || 'подключено', hotSys: saved.hotSys || 'подключено',
+    coldSys: saved.coldSys || 'подключено', extra: Array.isArray(saved.extra) ? saved.extra : Array.of()
+  };
 }
 
-function orgContactsHtml(org){
-  let s=String(org||"").toLowerCase();
-  if(s.includes("впэс")&&s.includes("электр"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)<br><span class='lnk'>+7 (423) 236-27-73</span>, <span class='lnk'>+7 (423) 236-28-73</span><br>Диспетчерская Центрального р-на: <span class='lnk'>+7 (423) 245-72-17</span><br>Диспетчерская Восточного р-на: <span class='lnk'>+7 (423) 263-91-07</span><br>Диспетчерская Северного и Океанского р-нов: <span class='lnk'>+7 (423) 236-03-87</span>, <span class='lnk'>+7 (423) 238-79-85</span><br>Диспетчерская о. Попов, о. Рейнеке: <span class='lnk'>+7 (423) 262-00-40</span></div>";
-  if(s.includes("впэс")&&s.includes("тепл"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Единая диспетчерская МУПВ «ВПЭС» (тепловые сети, круглосуточно)<br><span class='lnk'>+7 (423) 209-90-00</span>, <span class='lnk'>+7 (423) 241-18-25</span></div>";
-  if(s.includes("водоканал"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Аварийно-диспетчерская служба КГУП «Приморский водоканал» (круглосуточно)<br><span class='lnk'>+7 (423) 200-57-77</span>, <span class='lnk'>+7 (423) 245-33-04</span></div>";
-  if(s.includes("примтепло"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская КГУП «Примтеплоэнерго»<br><span class='lnk'>+7 (423) 240-72-70</span></div>";
-  if(s.includes("дрск"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Контакт-центр АО «ДРСК» (круглосуточно)<br><span class='lnk'>8 (800) 100-03-97</span></div>";
-  if(s.includes("эгершельд"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «Эгершельд-ДВ»<br><span class='lnk'>+7 (423) 249-75-15</span></div>";
-  if(s.includes("примкомсистем"))return "<div style='font-size:13px;line-height:1.45;margin:4px 0 10px'>Диспетчерская ООО «УК «ПримКомСистемы»<br><span class='lnk'>+7 (423) 264-25-92</span></div>";
-  return "<div style='font-size:13px;margin:4px 0 10px'><span class='lnk'>+7 (423) 206-09-50</span> - диспетчер, аварийная</div>";
-}
+function paintHouse(){
+  const addr = curAddr || (houses[0] && houses[0].addr) || 'Партизанский пр-кт 36';
+  curAddr = addr;
+  const hObj = houses.find(x=>x.addr===addr);
+  const dist = (hObj && hObj.district && !hObj.district.startsWith('{')) ? hObj.district : 'Ленинский район';
+  const myAddr = localStorage.getItem('tay_my_addr') || '';
+  const subsCnt = Number((cfg.subs && cfg.subs[addr]) || 34);
+  const isSub = localStorage.getItem('tay_sub_' + addr) === '1';
+  const actHere = outages.filter(o => o.addr === addr && o.status === 'active');
+  const histAll = outages.filter(o => o.addr === addr);
+  const neighList = (cfg.neighbors && cfg.neighbors[addr]) || Array.of();
 
-function renderAllBlackouts(){
-  let todayStr=vlDayKey(vlNow()),list=(allBlkTab==="now")?outages.filter(o=>o.status==="active"):(allBlkTab==="today")?outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr):outages.filter(o=>o.status==="planned"),reqCnt=uniqReqCount(list);
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button><span>|</span><button class='lnk "+(allBlkTab==="now"?"tab-a":"")+"' onclick='allBlkTab=\"now\";renderAllBlackouts()'>сейчас</button><span>|</span><button class='lnk "+(allBlkTab==="today"?"tab-a":"")+"' onclick='allBlkTab=\"today\";renderAllBlackouts()'>сегодня</button><span>|</span><button class='lnk "+(allBlkTab==="plan"?"tab-a":"")+"' onclick='allBlkTab=\"plan\";renderAllBlackouts()'>планируются</button></div>";
-  h+="<div class='row-sb' style='margin:6px 0 10px'><div style='display:flex;gap:8px;align-items:center'><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
-  h+="<div style='font-size:12px;color:var(--sub)'>сверху: <button class='lnk "+(allBlackoutsSort==="fresh"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"fresh\";renderAllBlackouts()'>свежие</button> <button class='lnk "+(allBlackoutsSort==="big"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"big\";renderAllBlackouts()'>большие</button> <button class='lnk "+(allBlackoutsSort==="long"?"tab-a":"")+"' style='font-size:12px' onclick='allBlackoutsSort=\"long\";renderAllBlackouts()'>долгие</button></div></div>";
-  $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,allBlackoutsSort):"<div class='box'><span style='color:var(--sub)'>Отключений в этом разделе нет</span></div>");
-}
-
-function renderCat(k){
-  let c=CATS[k],todayStr=vlDayKey(vlNow()),list=(homeTab==="now")?outages.filter(o=>o.status==="active"&&o.kind===k):outages.filter(o=>o.status!=="planned"&&vlDayKey(o.started_at)===todayStr&&o.kind===k),reqCnt=uniqReqCount(list);
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button><span>|</span><button class='lnk "+(homeTab==="today"?"tab-a":"")+"' onclick='homeTab=\"today\";renderCat(\""+k+"\")'>сегодня</button><span>|</span><button class='lnk "+(homeTab==="now"?"tab-a":"")+"' onclick='homeTab=\"now\";renderCat(\""+k+"\")'>сейчас</button></div>";
-  h+="<div style='display:flex;align-items:center;gap:10px;margin:6px 0 10px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><h3>нет "+c.gen+"</h3></div>";
-  h+="<div style='display:flex;gap:8px;margin-bottom:10px'><button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="addrs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"addrs\";renderCat(\""+k+"\")'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</button><button class='sub-pill' style='border:none;cursor:pointer;font-size:13px;"+(catSubTab==="reqs"?"background:#e3f2fd;color:#1565c0;font-weight:700":"")+"' onclick='catSubTab=\"reqs\";renderCat(\""+k+"\")'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</button></div>";
-  if(!list.length){$("mainView").innerHTML=h+"<div class='box'><span style='color:var(--sub)'>Отключений в этой категории нет</span></div>";return;}
-  $("mainView").innerHTML=h+(catSubTab==="addrs"?groupByDistrictHtml(list):renderBlackoutCardsHtml(list,"fresh"));
-}
-
-function renderPlanned(){
-  let list=outages.filter(o=>o.status==="planned"),reqCnt=uniqReqCount(list);
-  let h="<div class='tabs-line' style='padding-top:0'><button class='lnk' onclick='openHome()'>← к общей сводке</button></div><div style='display:flex;gap:8px;align-items:center;margin:6px 0 12px'><span class='sub-pill'>"+list.length+" "+plur(list.length,"адрес","адреса","адресов")+"</span><span class='sub-pill' style='font-weight:700;color:var(--txt)'>"+reqCnt+" "+plur(reqCnt,"отключение","отключения","отключений")+"</span></div>";
-  $("mainView").innerHTML=h+(list.length?renderBlackoutCardsHtml(list,"fresh"):"<div class='box'><span style='color:var(--sub)'>Плановых отключений нет</span></div>");
-}
-
-function renderReqCard(reqNum){
-  let list=outages.filter(o=>String(o.req_num)===String(reqNum));if(!list.length)return openHome();
-  let m=list.find(o=>o.status==="active"||o.status==="planned")||list[0];
-  let c=CATS[m.kind]||CATS.cold,isPlan=(m.status==="planned"),isClosed=(m.status==="closed");
-  let stTs=Number(m.started_at||vlNow()),enTs=Number(m.end_at||0);
-  let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-  let range=enTs?(vlDayKey(stTs)===vlDayKey(enTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(enTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(enTs,true))):("с "+vlFmt(stTs,true));
-  let timeHtml=isPlan?("<b>"+range+"</b> &nbsp; <span style='color:var(--sub)'>"+fmtPlanStartsIn(stTs)+"</span>"):("<b>"+range+"</b> &nbsp; "+(isClosed?"<span style='color:var(--sub)'>(завершилось)</span>":(enTs?("<span style='color:var(--sub)'>(актуально "+hoursLeftWord(Math.max(1,Math.ceil((enTs-vlNow())/3600000)))+")</span>"):"время окончания неизвестно"))+((Math.floor(Math.max(0,(isClosed?(enTs||vlNow()):vlNow())-stTs)/3600000)>=4)?" <span style='color:var(--bad)'>(превышен норматив в 4 часа)</span>":""));
-  let h="<div style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← отключения</button></div><div style='display:flex;align-items:center;gap:11px;margin:8px 0 12px'><span class='ico-c' style='width:34px;height:34px;font-size:17px;background:"+c.bg+"'>"+c.ico+"</span><h2 style='font-size:21px;font-weight:700'>Отключение "+c.gen+"</h2></div><div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+timeHtml+"</div><div style='font-size:15px;line-height:1.45;margin-bottom:6px'>"+esc(m.reason)+"</div><div style='margin-bottom:4px'><span class='lnk'>"+esc(m.org)+"</span></div>"+orgContactsHtml(m.org)+"<div style='font-size:12px;color:var(--sub);margin-bottom:16px'>источник данных<br><span style='color:var(--txt)'>"+esc(m.org)+"</span></div>";
-  $("mainView").innerHTML=h+"<h3 style='font-size:19px;margin-bottom:6px'>Адреса ("+list.length+")</h3>"+groupByDistrictHtml(list);
-}
-function houseSpecs(hObj){
-  let s=0;for(let i=0;i<hObj.id.length;i++)s=(s*31+hObj.id.charCodeAt(i))%9999;
-  let mats=["кирпичные","панельные","монолитные","шлакоблочные"],yr=1972+(s%52),fl=5+(s%20),ent=1+(s%6),ar=(fl*ent*320+(s%400)).toFixed(1);
-  let org=(cfg.houseOrgs&&cfg.houseOrgs[hObj.id])?cfg.houseOrgs[hObj.id]:BASE_ORGS[s%BASE_ORGS.length];
-  return {zip:"6900"+String(10+(s%89)),yr,mat:mats[s%mats.length],fl,ent,ar,lv:(ar*0.82).toFixed(1),org};
-}
-
-function renderHouse(id){
-  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
-  swState={hot:true,cold:true,elec:true,heat:true};
-  let now=vlNow(),todayStr=vlDayKey(now),subbed=localStorage.getItem("vl_sub_"+hObj.id)==="1";
-  let top="<div class='row-sb' style='margin-bottom:6px'><button class='lnk' onclick='openHome()'>← На главную</button><button class='lnk' onclick='myHouseId=\""+hObj.id+"\";localStorage.setItem(\"vl_my_house\",\""+hObj.id+"\");toast(\"🏠 Дом сохранён\")'>🏠 Сделать моим домом</button></div>";
-  top+="<h1 style='font-size:24px;font-weight:700;margin-top:6px;position:relative'><span style='cursor:pointer;padding-right:6px' onclick='let m=$(\"vlHM\");m.style.display=m.style.display===\"block\"?\"none\":\"block\"'>≡</span>"+esc(hObj.addr)+"<div id='vlHM' class='hmenu'><div class='"+(houseSubTab==="off"?"act":"")+"' onclick='houseSubTab=\"off\";renderHouse(\""+hObj.id+"\")'>Отключения</div><div class='"+(houseSubTab==="hist"?"act":"")+"' onclick='houseSubTab=\"hist\";renderHouse(\""+hObj.id+"\")'>История отключений</div><div class='"+(houseSubTab==="info"?"act":"")+"' onclick='houseSubTab=\"info\";renderHouse(\""+hObj.id+"\")'>Информация о доме</div></div></h1>";
-  top+="<div style='color:var(--sub);font-size:14px;margin:3px 0 8px'>"+esc(hObj.district)+(hObj.is_custom?" • <i>Новый квартал</i>":"")+"</div>";
-
-  if(houseSubTab==="hist"){
-    let fTabs=[["all","Все отключения"],["hot","Горячая вода"],["cold","Холодная вода"],["elec","Электричество"],["heat","Отопление"]];
-    top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:21px;font-weight:700;margin:14px 0 10px'>История отключений</h2><div class='tabs-line' style='padding-top:0;gap:12px'>"+fTabs.map(t=>"<button class='lnk "+(histCatFilter===t[0]?"tab-a":"")+"' onclick='histCatFilter=\""+t[0]+"\";renderHouse(\""+hObj.id+"\")'>"+t[1]+"</button>").join("")+"</div>";
-    let _tAddr=String(hObj.addr||"").trim().toLowerCase(),_seenH=new Set();let hist=outages.filter(o=>{if(!o||o.status==="planned"||(histCatFilter!=="all"&&o.kind!==histCatFilter))return false;let ok=(o.house_id===hObj.id)||(_tAddr&&String(o.addr||"").trim().toLowerCase()===_tAddr);if(!ok||_seenH.has(o.id))return false;_seenH.add(o.id);return true;}).sort((a,b)=>Number(b.started_at||0)-Number(a.started_at||0)); 
-    if(!hist.length){$("mainView").innerHTML=top+"<div class='box'><span style='color:var(--sub)'>Записей пока нет</span></div>";return;}
-    hist.forEach(o=>{
-      let c=CATS[o.kind]||CATS.cold,isAct=(o.status==="active"),stTs=Number(o.started_at||now),endTs=isAct?0:(Number(o.end_at||0)||(stTs+3600000));
-      let grp=outages.filter(x=>x.req_num&&x.req_num===o.req_num),maxReqEnd=grp.reduce((mx,x)=>Math.max(mx,Number(x.end_at||0)),endTs||now);
-      let dSt=new Date(stTs).toLocaleDateString("ru-RU",{timeZone:"Asia/Vladivostok",day:"numeric",month:"short"});
-      let dateStr=isAct?("с "+dSt+" "+vlFmt(stTs)):(vlDayKey(stTs)===vlDayKey(endTs)?(dSt+" с "+vlFmt(stTs)+" по "+vlFmt(endTs)):("с "+vlFmt(stTs,true)+" по "+vlFmt(endTs,true)));
-      let factMs=isAct?(now-stTs):Math.max(60000,endTs-stTs),planMs=Math.max(factMs,maxReqEnd-stTs),pct=isAct?85:Math.min(100,Math.max(12,Math.round((factMs/planMs)*100)));
-      top+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:8px;margin-bottom:6px'><b style='font-size:15px'>"+c.n+"</b>"+(isAct?"<span style='background:#f1f3f4;color:var(--sub);font-size:11px;padding:2px 7px;border-radius:4px'>Не закончено</span>":"")+"</div><div class='row-sb' style='align-items:flex-start;margin-bottom:10px'><b style='font-size:14px'>"+dateStr+"</b>"+(!isAct?("<div style='text-align:right;line-height:1.25'><b style='font-size:14px'>"+fmtDurRu(factMs)+"</b>"+(planMs-factMs>=120000?"<div style='font-size:11px;color:var(--sub)'>из "+fmtDurRu(planMs)+"</div>":"")+"</div>"):"")+"</div>";
-      top+="<div style='position:relative;height:6px;background:#e0e4e8;border-radius:4px;margin:8px 0 12px'><span style='position:absolute;left:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #ff7043'></span><div style='position:absolute;left:0;top:0;height:6px;width:"+pct+"%;background:#ff7043;border-radius:4px'></div><span style='position:absolute;left:calc("+pct+"% - 5px);top:-2px;width:10px;height:10px;border-radius:50%;background:#ff7043'></span><span style='position:absolute;right:0;top:-2px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #cfd8dc'></span></div>";
-      top+="<div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(o.org)+"</div></div>";
-    });
-    $("mainView").innerHTML=top;return;
-  }
-
-  if(houseSubTab==="info"){
-    let sp=houseSpecs(hObj);
-    top+="<div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div><h2 style='font-size:20px;margin:12px 0'>Общая информация</h2>";
-    [["Почтовый индекс",sp.zip],["Ввод в эксплуатацию",sp.yr],["Материал стен",sp.mat],["Количество этажей",sp.fl],["Количество подъездов",sp.ent],["Общая площадь МКД",sp.ar],["Площадь помещений МКД",sp.lv]].forEach(r=>top+="<div class='row-sb' style='padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:14px'><span style='color:var(--sub)'>"+r[0]+"</span><b>"+esc(r[1])+"</b></div>");
-    top+="<div class='row-sb' style='padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:14px'><span style='color:var(--sub)'>Управляющая компания</span><div style='text-align:right;max-width:60%'><b>"+esc(sp.org)+"</b>"+(isDev?"<br><button class='lnk' style='font-size:12px' onclick='openEditUkMod(\""+hObj.id+"\")'>✏️ изменить УК</button>":"")+"</div></div>";
-    [["Центральное отопление",cfg.heatOn?"подключено":"отключено на лето"],["Горячее водоснабжение","подключено"],["Холодное водоснабжение","подключено"]].forEach(r=>top+="<div class='row-sb' style='padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:14px'><span style='color:var(--sub)'>"+r[0]+"</span><b>"+esc(r[1])+"</b></div>");
-    $("mainView").innerHTML=top;return;
-  }
-
-  top+="<div style='display:flex;align-items:center;gap:10px;margin-bottom:4px'><span class='ico-c' style='background:#1565c0;font-weight:900'>+</span><button class='lnk' onclick='toggleSub(\""+hObj.id+"\")'>"+(subbed?"Вы подписаны на уведомления":"Подписаться на уведомления об отключении воды и света")+"</button></div><div class='sub-pill'>"+Number(hObj.subs||50)+" подписчиков</div>";
-  let hAct=outages.filter(o=>o.house_id===hObj.id&&o.status==="active"),hPlan=outages.filter(o=>o.house_id===hObj.id&&o.status==="planned");
-  let hClosedToday=outages.filter(o=>o.house_id===hObj.id&&o.status==="closed"&&vlDayKey(o.started_at)===todayStr);
-  let hReps=reports.filter(r=>r.house_id===hObj.id&&!String(r.details||"").startsWith("CMT|")&&vlDayKey(r.created_at)===todayStr);
-  let mySt=String(hObj.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase(),custN=(cfg.neighbors&&Array.isArray(cfg.neighbors[hObj.id]))?cfg.neighbors[hObj.id]:new Array(),cards="";
-  let isNeigh=o=>(custN.includes(o.house_id)||(mySt&&o.house_id!==hObj.id&&String(o.addr||"").toLowerCase().startsWith(mySt+" ")));
-
-  activeKinds().forEach(k=>{
-    let o=hAct.find(x=>x.kind===k),pl=hPlan.find(x=>x.kind===k),kr=hReps.filter(r=>r.kind===k),clT=hClosedToday.some(x=>x.kind===k);
-    let neighAct=outages.filter(x=>x.status==="active"&&x.kind===k&&isNeigh(x));
-    let neighRep=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&r.kind===k&&r.status==="new"&&(now-Number(r.created_at||0)<=18*60000)&&isNeigh(r));
-    if(!o&&!pl&&!kr.length&&!clT&&!neighAct.length&&!neighRep.length)return;
-
-    cards+="<div style='padding:12px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:6px'><span class='ico-c' style='background:"+CATS[k].bg+"'>"+CATS[k].ico+"</span><b style='font-size:16px'>"+CATS[k].n+"</b></div>";
-    if(o){
-      let over4=Math.floor(Math.max(0,now-Number(o.started_at||now))/3600000)>=4;
-      let base=Number(o.end_at||0)?fmtEndVl(o.end_at):"время окончания неизвестно";
-      cards+="<div class='st-red'>"+base+(over4?"<br><span style='color:var(--bad);font-weight:400'>(превышен норматив в 4 часа)</span>":"")+"</div><div style='font-size:14px;line-height:1.4'>"+esc(o.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(o.req_num)+"\")'>"+esc(o.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(o.org)+"</div>";
+  const curBlocks = Array.of('cold','hot','el','heat').map(k => {
+    const m = KM[k], hit = actHere.find(o=>o.kind===k);
+    if (hit) {
+      const phones = getOrgPhones(hit.org);
+      const endTxt = Number(hit.end_at)>0 ? ('до '+fmtDate(hit.end_at)) : 'время окончания неизвестно';
+      return '<div style="padding:9px 0;border-bottom:1px solid var(--brd)"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><div class="k-ico '+m.cls+'">'+m.ico+'</div><b>'+m.n+'</b></div><div style="color:#dc2626;font-weight:800;font-size:13px">'+esc(endTxt)+'</div><div style="font-size:13px">'+esc(hit.reason||'Аварийные работы')+' (<button class="lnk" onclick="openReq(\''+esc(hit.req_num||hit.id)+'\')">'+esc(hit.req_num||hit.id)+'</button>)</div><div style="font-size:12px;color:var(--lnk);font-weight:700">'+esc(hit.org||'МУПВ «ВПЭС»')+'</div><div style="font-size:12px">📞 <a class="lnk-plain" href="tel:'+phones[0].replace(/[^+\d]/g,'')+'">'+esc(phones[0])+'</a></div></div>';
     }
-    if(pl)cards+="<div style='font-size:14px;margin:"+(o?"8px":"0")+" 0 3px'>"+fmtPlanVl(pl)+"</div><div style='font-size:14px;line-height:1.4'>"+esc(pl.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(pl.req_num)+"\")'>"+esc(pl.req_num)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px;text-decoration:underline'>"+esc(pl.org)+"</div>";
-    if(!o&&!pl){
-      if(kr.length){
-        let mins=Math.max(1,Math.floor((now-Number(kr[0].created_at||now))/60000));
-        if(mins>=60)cards+="<div style='font-size:14px;margin-bottom:4px'><b>"+kr.length+" "+plur(kr.length,"сообщение","сообщения","сообщений")+", что не было сегодня</b> <span style='color:var(--sub)'>("+agoTxt(kr[0].created_at)+")</span></div>";
-        else{
-          cards+="<div style='font-size:14px;margin-bottom:4px'><b>"+kr.length+" "+plur(kr.length,"сообщение","сообщения","сообщений")+", что нет</b> <span style='color:var(--sub)'>("+agoTxt(kr[0].created_at)+")</span></div>";
-          if(mins>=6&&mins<=10)cards+="<div style='font-size:13px;color:#e65100;line-height:1.4;margin-bottom:6px'>Не удалось дозвониться до обслуживающей организации, повторная попытка через 5 минут</div>";
-          else if(mins>=11)cards+="<div style='font-size:13px;color:#455a64;line-height:1.4;margin-bottom:6px'>Отключение не подтвердилось, требуется обращение в обслуживающую организацию</div>";
-        }
-      }
-      if(neighAct.length){
-        let old=neighAct.reduce((a,b)=>Number(a.started_at)<Number(b.started_at)?a:b),nm=Math.floor(Math.max(0,now-Number(old.started_at||now))/3600000)>=4?"(превышен норматив в 4 часа)":"(норматив 4 часа)";
-        cards+="<div style='font-size:13px;margin-top:4px;line-height:1.5'>нет по соседству &nbsp;<span style='color:var(--sub)'>"+nm+"</span><br>"+neighAct.map(n=>"<button class='lnk' onclick='openHouse(\""+n.house_id+"\")'>"+esc(n.addr)+"</button>").join(", ")+"</div>";
-      }else if(neighRep.length){
-        let seenN=new Set(),uN=new Array();neighRep.forEach(r=>{if(!seenN.has(r.house_id)){seenN.add(r.house_id);uN.push(r);}});
-        cards+="<div style='font-size:13px;margin-top:4px;line-height:1.5'><b>"+neighRep.length+" "+plur(neighRep.length,"сообщение","сообщения","сообщений")+", что нет по соседству</b> <span style='color:var(--sub)'>("+agoTxt(neighRep[0].created_at)+")</span><br>"+uN.map(n=>"<button class='lnk' onclick='openHouse(\""+n.house_id+"\")'>"+esc(n.addr)+"</button>").join(", ")+"</div>";
-      }
-    }
-    if(clT)cards+="<div style='margin-top:6px'><button class='lnk' onclick='houseSubTab=\"hist\";renderHouse(\""+hObj.id+"\")'>сегодня были отключения</button></div>";
-    cards+="</div>";
+    const nh = outages.find(o => o.status === 'active' && o.kind === k && neighList.includes(o.addr));
+    if (nh) return '<div style="padding:9px 0;border-bottom:1px solid var(--brd)"><div style="display:flex;align-items:center;gap:8px"><div class="k-ico '+m.cls+'">'+m.ico+'</div><b>'+m.n+'</b></div><div style="font-size:13px">нет по соседству <span style="color:var(--mut)">(норматив 4 часа)</span> • <button class="lnk" onclick="openHouse(\''+esc(nh.addr)+'\')">'+esc(nh.addr)+'</button></div></div>';
+    return '';
+  }).join('') || '<div style="color:#16a34a;font-weight:700;padding:4px 0">✅ Сейчас все системы в доме работают штатно</div>';
+  const curState = houseToggles[addr] || {cold:true,hot:true,el:true,heat:true};
+  const togRows = Array.of('cold','hot','el','heat').map(k => {
+    const isOn = curState[k] !== false;
+    return '<div class="row-sb" style="padding:8px 0;border-bottom:1px solid var(--brd)"><span>'+KM[k].n+'</span><div style="display:flex;gap:6px">' +
+      '<button class="pill '+(isOn?'act':'')+'" style="'+(isOn?'background:#16a34a;border-color:#16a34a':'')+'" onclick="setHouseTog(\''+esc(addr)+'\',\''+k+'\',true)">есть</button>' +
+      '<button class="pill '+(!isOn?'act':'')+'" style="'+(!isOn?'background:#dc2626;border-color:#dc2626':'')+'" onclick="setHouseTog(\''+esc(addr)+'\',\''+k+'\',false)">нет</button></div></div>';
+  }).join('');
+
+  const histHtml = histAll.filter(o => histFlt === 'all' || o.kind === histFlt).slice(0,20).map(o => {
+    const m = KM[o.kind]||KM.el, isAct = o.status === 'active';
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--brd)"><div><b>'+m.n+'</b> ' +
+      (isAct?'<span class="chip" style="color:#dc2626">Не закончено</span>':'<span class="chip">'+durText(o)+'</span>')+'</div>' +
+      '<div style="font-size:13px;font-weight:700;margin-top:2px">с '+fmtDate(o.started_at)+'</div>' +
+      '<div class="bar-bg"><div class="bar-fill" style="width:'+(isAct?'75':'100')+'%;background:'+m.col+'"></div></div>' +
+      '<div style="font-size:13px">'+esc(o.reason||'Плановые работы')+' (<button class="lnk" onclick="openReq(\''+esc(o.req_num||o.id)+'\')">'+esc(o.req_num||o.id)+'</button>)</div>' +
+      '<div style="font-size:12px;color:var(--mut)">'+esc(o.org||'МУПВ «ВПЭС»')+'</div></div>';
+  }).join('') || '<div style="font-size:13px;color:var(--mut)">Записей в истории пока нет</div>';
+
+  const info = getHouseInfoObj(addr);
+  const baseRows = Array.of(
+    Array.of('Почтовый индекс',info.zip),Array.of('Ввод в эксплуатацию',info.year),Array.of('Материал стен',info.wall),
+    Array.of('Количество этажей',info.floors),Array.of('Количество подъездов',info.entrances),Array.of('Общая площадь МКД',info.areaAll),
+    Array.of('Площадь помещений МКД',info.areaLive),Array.of('Управляющая компания','<b>'+esc(info.uk)+'</b>'+(isDev()?' <button class="lnk" onclick="openHouseInfoModal(\''+esc(addr)+'\')">✏️ изменить</button>':'')),
+    Array.of('Центральное отопление',info.heatSys),Array.of('Горячее водоснабжение',info.hotSys),Array.of('Холодное водоснабжение',info.coldSys)
+  ).concat(info.extra.map(x => Array.of(x.k, x.v)));
+  const infoHtml = baseRows.map(r => '<div class="row-sb" style="padding:7px 0;border-bottom:1px solid var(--brd);font-size:13px"><span style="color:var(--mut)">'+esc(r[0])+'</span><span>'+r[1]+'</span></div>').join('');
+
+  const hReps = reports.filter(r => r.addr === addr).slice(0,15);
+  const commHtml = hReps.map(r => {
+    const tag = r.status==='rejected'?'<span class="chip" style="color:#dc2626">Отключение не подтвердилось</span>':(r.status==='on_rejected'?'<span class="chip" style="color:#d97706">Включение не подтвердилось</span>':(r.status==='on_confirmed'?'<span class="chip" style="color:#16a34a">Включение подтвердилось</span>':''));
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px"><div class="row-sb"><b>'+esc(r.user_name||'Житель')+'</b><span style="font-size:11px;color:var(--mut)">'+fmtDate(r.created_at)+'</span></div><div>'+esc(r.comment)+' '+tag+'</div></div>';
+  }).join('') || '<div style="font-size:12px;color:var(--mut)">Комментариев пока нет.</div>';
+
+  $('app').innerHTML =
+    '<div class="row-sb" style="margin-bottom:8px"><button class="lnk" onclick="goHome()">← На главную</button><button class="lnk" onclick="localStorage.setItem(\'tay_my_addr\',\''+esc(addr)+'\');toast(\'🏠 Сохранено\');paintHouse()">'+(myAddr===addr?'✅ Мой дом':'🏠 Сделать моим домом')+'</button></div>' +
+    '<div class="card"><h2 style="font-size:21px">'+esc(addr)+'</h2><div style="color:var(--mut);font-size:13px;margin-bottom:8px">'+esc(dist)+'</div><div class="row-sb"><button class="lnk" onclick="toggleSub(\''+esc(addr)+'\')">'+(isSub?'🔔 Вы подписаны':'➕ Подписаться на уведомления')+'</button><span class="chip">'+subsCnt+' подписчиков</span></div></div>' +
+    '<div class="card">'+curBlocks+'</div>' +
+    '<div class="card"><b style="font-size:15px">Сообщите, если у вас что-то отключили или включили</b><div style="font-size:11px;color:var(--mut);margin:3px 0 6px">Лимит: 1 обращение в час по этому дому. Переключение «нет → есть» отправит сигнал о включении в ЦУП.</div>'+togRows +
+    '<div style="display:flex;gap:6px;margin-top:8px"><input id="hEnt" placeholder="Подъезд"><input id="hFlr" placeholder="Этаж"></div><input id="hCom" style="margin-top:6px" placeholder="Комментарий..."><button class="btn b-amber" style="width:100%;margin-top:8px" onclick="sendHouseReport(\''+esc(addr)+'\')">Отправить в ЦУП</button></div>' +
+    '<div class="card">'+renderChart(addr)+'</div>' +
+    '<div class="card"><h3 style="font-size:17px;margin-bottom:6px">История отключений</h3><div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">' +
+    Array.of(Array.of('all','Все'),Array.of('hot','Гор. вода'),Array.of('cold','Хол. вода'),Array.of('el','Свет'),Array.of('heat','Отопление')).map(x => '<button class="pill '+(histFlt===x[0]?'act':'')+'" onclick="histFlt=\''+x[0]+'\';paintHouse()">'+x[1]+'</button>').join('') + '</div>'+histHtml+'</div>' +
+    '<div class="card"><div class="row-sb" style="margin-bottom:6px"><h3 style="font-size:17px">Общая информация</h3>'+(isDev()?'<button class="btn b-gray" style="padding:4px 9px;font-size:12px" onclick="openHouseInfoModal(\''+esc(addr)+'\')">✏️ Редактировать</button>':'')+'</div>'+infoHtml+'</div>' +
+    '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">Комментарии ('+hReps.length+')</h3>'+commHtml+'</div>';
+}
+function toggleSub(addr){
+  const k = 'tay_sub_' + addr, nowSub = localStorage.getItem(k) !== '1';
+  localStorage.setItem(k, nowSub ? '1' : '0');
+  cfg.subs = cfg.subs || {};
+  cfg.subs[addr] = Math.max(1, Number(cfg.subs[addr]||34) + (nowSub?1:-1));
+  saveCfg(); paintHouse();
+}
+
+async function setHouseTog(addr, kind, val){
+  const curState = houseToggles[addr] || {cold:true,hot:true,el:true,heat:true};
+  const wasOff = curState[kind] === false;
+  if (!val && wasOff) return toast('По этому дому уже отмечено, что подача отсутствует');
+  const lastTs = Number(houseRateMap[addr] || 0);
+  if (Date.now() - lastTs < 3600000 && !isDev()) {
+    const left = Math.ceil((3600000 - (Date.now() - lastTs))/60000);
+    return toast('⏳ Лимит: 1 обращение в час по этому дому (осталось '+left+' мин.)');
+  }
+  curState[kind] = val;
+  houseToggles[addr] = curState;
+  houseRateMap[addr] = Date.now();
+  localStorage.setItem('tay_vl_toggles', JSON.stringify(houseToggles));
+  localStorage.setItem('tay_vl_rates', JSON.stringify(houseRateMap));
+  if (val && wasOff) {
+    const rep = {id:'R_ON_'+Date.now(), addr, kind, user_name:curUser?curUser.username:'Житель дома', comment:'✅ Житель сообщил: ВКЛЮЧИЛИ ('+KM[kind].n+') по адресу '+addr, status:'restore_req', is_bot:false, created_at:Date.now()};
+    await sb('vl_reports','POST',Array.of(rep));
+    reports.unshift(rep);
+    toast('✅ Сигнал о включении отправлен диспетчеру!');
+  } else if (!val) {
+    toast('Отмечено «нет» — нажмите «Отправить в ЦУП» ниже для регистрации');
+  }
+  paintHouse();
+}
+
+async function sendHouseReport(addr){
+  const lastTs = Number(houseRateMap[addr] || 0);
+  if (Date.now() - lastTs < 3600000 && !isDev()) {
+    const left = Math.ceil((3600000 - (Date.now() - lastTs))/60000);
+    return toast('⏳ Лимит: 1 обращение в час по этому дому (осталось '+left+' мин.)');
+  }
+  const st = houseToggles[addr] || {cold:true,hot:true,el:true,heat:true};
+  const offKinds = Array.of('cold','hot','el','heat').filter(k => st[k] === false);
+  const ent = ($('hEnt').value||'').trim(), flr = ($('hFlr').value||'').trim(), com = ($('hCom').value||'').trim();
+  const kind = offKinds[0] || 'cold';
+  const txt = (offKinds.length ? ('Отключено: '+offKinds.map(k=>KM[k].n).join(', ')+'. ') : '') + (ent?'Подъезд '+ent+'. ':'') + (flr?'Этаж '+flr+'. ':'') + (com||'Жалоба на отключение от жителя дома');
+  houseRateMap[addr] = Date.now();
+  localStorage.setItem('tay_vl_rates', JSON.stringify(houseRateMap));
+  const rep = {id:'R_USR_'+Date.now(), addr, kind, user_name:curUser?curUser.username:'Житель Владивостока', comment:txt, status:'new', is_bot:false, created_at:Date.now()};
+  await sb('vl_reports','POST',Array.of(rep));
+  reports.unshift(rep);
+  toast('✅ Обращение принято и передано в ЦУП!');
+  paintHouse();
+}
+
+function closeM(id){ $(id).classList.add('hidden'); }
+function openSearch(){ $('mSearch').classList.remove('hidden'); $('sInp').value=''; paintSearch(); }
+function paintSearch(){
+  const q = ($('sInp').value||'').toLowerCase().trim();
+  const hHtml = houses.filter(h=>!q || String(h.addr||'').toLowerCase().includes(q)).slice(0,25).map(h =>
+    '<div style="padding:8px 0;border-bottom:1px solid var(--brd);cursor:pointer" onclick="closeM(\'mSearch\');openHouse(\''+esc(h.addr)+'\')">🏠 <b>'+esc(h.addr)+'</b> <span style="font-size:11px;color:var(--mut)">'+esc(h.district||'')+'</span></div>'
+  ).join('');
+  const rNums = Array.from(new Set(outages.map(o=>String(o.req_num||o.id)))).filter(x=>q && x.toLowerCase().includes(q)).slice(0,8).map(n =>
+    '<div style="padding:8px 0;border-bottom:1px solid var(--brd);cursor:pointer" onclick="closeM(\'mSearch\');openReq(\''+esc(n)+'\')">📋 <b>Заявка '+esc(n)+'</b></div>'
+  ).join('');
+  $('sList').innerHTML = rNums + hHtml || '<div style="color:var(--mut);font-size:13px">Ничего не найдено</div>';
+}
+
+function openAuth(){ $('mAuth').classList.remove('hidden'); paintAuth(); }
+function paintAuth(){
+  if (curUser) {
+    $('authBody').innerHTML = '<div class="card" style="margin:0"><b>'+esc(curUser.username)+'</b><div style="font-size:12px;color:var(--mut)">'+(isDev()?'🛠️ Главный диспетчер ЦУП':'🚏 Житель Владивостока')+'</div></div>' +
+      (isDev()?'<button class="btn b-blue" onclick="closeM(\'mAuth\');view=\'dev\';paint()">🛠️ Открыть панель диспетчера</button>':'') +
+      '<button class="btn b-red" onclick="curUser=null;localStorage.removeItem(\'tay_vl_user\');syncAuthBtn();closeM(\'mAuth\');paint()">🚪 Выйти</button>';
+    return;
+  }
+  $('authBody').innerHTML = '<div style="font-size:12px;color:var(--mut)">Вход по уникальному <b>@нику</b> и паролю:</div>' +
+    '<input id="uNick" placeholder="@ник (например: @Developer или @ivan)"><input id="uPass" type="password" placeholder="Пароль">' +
+    '<div style="display:flex;gap:6px"><button class="btn b-blue" style="flex:1" onclick="doAuth(\'login\')">Войти</button><button class="btn b-green" style="flex:1" onclick="doAuth(\'reg\')">Создать @ник</button></div>';
+}
+
+async function doAuth(mode){
+  let raw = ($('uNick').value||'').trim().replace(/^@+/,'').replace(/[^a-zA-Z0-9_а-яА-ЯёЁ-]/g,'');
+  const pass = ($('uPass').value||'').trim();
+  if (raw.length < 3 || pass.length < 3) return toast('Введите @ник и пароль (от 3 символов)');
+  const nick = '@' + raw, id = nick.toLowerCase();
+  if (id === '@developer') {
+    if (pass !== DEV_PASS) return toast('❌ Неверный пароль для @Developer');
+    curUser = {id:'@developer', username:'@Developer', role:'admin'};
+    localStorage.setItem('tay_vl_user', JSON.stringify(curUser));
+    syncAuthBtn(); closeM('mAuth'); paint(); return toast('🛠️ Вход выполнен: @Developer');
+  }
+  const rows = await sb('vl_users?id=eq.' + encodeURIComponent(id));
+  const hit = Array.isArray(rows) && rows[0];
+  if (mode === 'reg') {
+    if (hit) return toast('⚠️ Этот @ник уже занят');
+    const u = {id, username:nick, pass_hash:pass, role:'user', created_at:Date.now()};
+    await sb('vl_users','POST',Array.of(u));
+    curUser = u; localStorage.setItem('tay_vl_user', JSON.stringify(curUser));
+    syncAuthBtn(); closeM('mAuth'); paint(); return toast('✅ Аккаунт ' + nick + ' создан!');
+  }
+  if (!hit || hit.pass_hash !== pass) return toast('❌ Неверный @ник или пароль');
+  curUser = hit; localStorage.setItem('tay_vl_user', JSON.stringify(curUser));
+  syncAuthBtn(); closeM('mAuth'); paint(); toast('👋 Добро пожаловать, ' + hit.username);
+}
+
+function openHouseInfoModal(addr){
+  if (!isDev()) return;
+  const inf = getHouseInfoObj(addr);
+  const exTxt = inf.extra.map(x => x.k + ': ' + x.v).join('\n');
+  $('hiBody').innerHTML =
+    '<div style="font-size:12px;color:var(--mut)">Редактирование карточки дома <b>'+esc(addr)+'</b>:</div>' +
+    '<input id="hiUk" value="'+esc(inf.uk)+'" placeholder="Управляющая компания">' +
+    '<div style="display:flex;gap:6px"><input id="hiYear" value="'+esc(inf.year)+'" placeholder="Год"><input id="hiFlr" value="'+esc(inf.floors)+'" placeholder="Этажей"><input id="hiEnt" value="'+esc(inf.entrances)+'" placeholder="Подъездов"></div>' +
+    '<input id="hiWall" value="'+esc(inf.wall)+'" placeholder="Материал стен">' +
+    '<div style="font-size:12px;color:var(--mut)">Свои поля (каждое с новой строки в формате <b>Название: Значение</b>):</div>' +
+    '<textarea id="hiEx" rows="3" placeholder="Старший по дому: Иван Петрович&#10;Домофон: Цифрал">'+esc(exTxt)+'</textarea>' +
+    '<button class="btn b-green" onclick="saveHouseInfo(\''+esc(addr)+'\')">💾 Сохранить в облако</button>';
+  $('mHouseInfo').classList.remove('hidden');
+}
+
+async function saveHouseInfo(addr){
+  const inf = getHouseInfoObj(addr);
+  inf.uk = ($('hiUk').value||'').trim() || inf.uk;
+  inf.year = ($('hiYear').value||'').trim() || inf.year;
+  inf.floors = ($('hiFlr').value||'').trim() || inf.floors;
+  inf.entrances = ($('hiEnt').value||'').trim() || inf.entrances;
+  inf.wall = ($('hiWall').value||'').trim() || inf.wall;
+  inf.extra = ($('hiEx').value||'').split('\n').map(l => {
+    const idx = l.indexOf(':');
+    return idx > 0 ? {k:l.slice(0,idx).trim(), v:l.slice(idx+1).trim()} : null;
+  }).filter(Boolean);
+  cfg.houseMeta = cfg.houseMeta || {};
+  cfg.houseMeta[addr] = inf;
+  await saveCfg(); closeM('mHouseInfo'); toast('✅ Данные дома обновлены'); paintHouse();
+}
+function paintDev(){
+  if (!isDev()) return goHome();
+  const orgOpts = KNOWN_ORGS.map(x=>x.name).concat(cfg.customOrgs||Array.of()).map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
+  const hOpts = houses.slice(0,250).map(h=>'<option value="'+esc(h.addr)+'">'+esc(h.addr)+'</option>').join('');
+
+  const byReq = {};
+  outages.filter(o=>o.status==='active'||o.status==='planned').forEach(o => {
+    const k = o.req_num || o.id;
+    byReq[k] = byReq[k] || Object.assign({}, o, {items:Array.of()});
+    byReq[k].items.push(o);
   });
 
-  top+=cards||"<div class='st-ok'><div class='ok-ring'>✓</div><div>На данный момент информации по отключениям в этом доме нет</div></div>";
-  top+="<div style='margin-top:12px'><button class='btn btn-g' style='padding:13px;font-size:15px;border:1px solid var(--brd)' onclick='let p=this.nextElementSibling;p.style.maxHeight=p.style.maxHeight===\"700px\"?\"0px\":\"700px\";p.style.padding=p.style.maxHeight===\"700px\"?\"14px\":\"0 14px\"'>Сообщите, если у вас что-то отключили об отключении</button><div style='max-height:0px;overflow:hidden;transition:all .35s ease;background:#f7f8fa;border:1px solid var(--brd);border-top:none;border-radius:0 0 10px 10px;padding:0 14px'><div style='text-align:center;font-size:15px;font-weight:600;margin-bottom:10px;color:#37474f'>Сообщите, если у вас что-то отключили об отключении</div>";
-  activeKinds().forEach(k=>top+="<div class='sw-row'><span>"+CATS[k].n+"</span><div class='sw-ctrl' onclick='swState[\""+k+"\"]=!swState[\""+k+"\"];$(\"sw_"+k+"\").classList.toggle(\"off\",!swState[\""+k+"\"])'><span style='color:#689f38'>есть</span><div class='pill-sw' id='sw_"+k+"'></div><span style='color:#e64a19'>нет</span></div></div>");
-  top+="<div style='font-size:11px;color:var(--sub);margin:10px 0 6px'>дополнительная информация для модератора и аварийно-диспетчерской службы, нигде не публикуется</div><input id='repPod' placeholder='Подъезд'><input id='repEt' placeholder='Этаж'><input id='repKv' placeholder='Квартира'><button class='btn btn-g' onclick='sendUserReport(\""+hObj.id+"\")'>Отправить</button></div></div>";
+  const reqCards = Object.values(byReq).slice(0,20).map(r => {
+    const chips = r.items.map(it => '<span class="chip">'+esc(it.addr)+' <button class="lnk" style="color:#dc2626" onclick="closeSingleHouseOutage(\''+it.id+'\')">×</button></span>').join('');
+    return '<div style="border:1px solid var(--brd);border-radius:10px;padding:9px;margin-top:8px">' +
+      '<div class="row-sb"><b>'+(KM[r.kind]||KM.el).n+' ('+esc(r.req_num||r.id)+')</b><span style="font-size:11px;color:var(--mut)">'+r.items.length+' д.</span></div>' +
+      '<div style="font-size:12px;color:var(--mut);margin:3px 0">'+esc(r.org||'')+' • '+esc(r.reason||'')+'</div>' +
+      '<div style="margin:5px 0">'+chips+'</div>' +
+      '<div style="display:flex;gap:5px"><button class="btn b-blue" style="padding:5px 8px;font-size:11px" onclick="addHouseToReq(\''+esc(r.req_num||r.id)+'\')">+ Дома</button>' +
+      '<button class="btn b-red" style="padding:5px 8px;font-size:11px" onclick="closeWholeReq(\''+esc(r.req_num||r.id)+'\')">🔒 Закрыть всю заявку</button></div></div>';
+  }).join('') || '<div style="font-size:12px;color:var(--mut)">Активных заявок нет</div>';
 
-  let allCmts=reports.filter(r=>String(r.details||"").startsWith("CMT|")&&(onlyThisHouseCmt?(r.house_id===hObj.id):(mySt&&String(r.addr||"").toLowerCase().startsWith(mySt+" "))));
-  top+="<div style='margin-top:18px;border-top:1px solid var(--brd);padding-top:14px'><button class='btn btn-g' style='background:#fff;border:1px solid var(--link);color:var(--link);font-weight:500;margin-bottom:12px' onclick='onlyThisHouseCmt=!onlyThisHouseCmt;renderHouse(\""+hObj.id+"\")'>"+(onlyThisHouseCmt?"Показать всю улицу":"Показать только "+esc(hObj.addr))+"</button>";
-  top+="<div class='box' style='background:#f9fafb'><div style='font-size:12px;color:var(--sub);margin-bottom:4px'>Ваше имя</div><input id='cmtName' value='"+esc(localStorage.getItem("vl_cmt_name")||"")+"' placeholder='Введите имя'>"+(replyToCmt?"<div style='font-size:12px;color:var(--link);margin-bottom:4px'>↪ Ответ <b>"+esc(replyToCmt)+"</b> <span style='cursor:pointer;color:var(--bad)' onclick='replyToCmt=\"\";renderHouse(\""+hObj.id+"\")'>[×]</span></div>":"")+"<div style='font-size:12px;color:var(--sub);margin-bottom:4px'>Комментарий</div><input id='cmtTxt' placeholder='Написать комментарий'><div style='text-align:right'><button class='btn' style='width:auto;padding:9px 20px;background:#ff7043' onclick='postCmt(\""+hObj.id+"\")'>Отправить</button></div></div>";
-  allCmts.slice(0,25).forEach(r=>{
-    let p=String(r.details||"").split("|"),nm=p[1]||"Житель",rep=p[2]||"",up=Number(p[3]||0),dn=Number(p[4]||0),tx=p.slice(5).join("|");
-    top+="<div style='padding:12px 0;border-bottom:1px solid var(--brd)'><div style='font-size:14px'><span class='lnk' style='font-weight:600'>"+esc(nm)+"</span> — <button class='lnk' onclick='openHouse(\""+r.house_id+"\")'>"+esc(r.addr)+"</button></div><div style='font-size:12px;color:var(--sub);margin:2px 0 6px'>"+vlFmt(r.created_at,true)+(rep?" • Ответ <b>"+esc(rep)+"</b>":"")+"</div><div style='font-size:14px;line-height:1.45;margin-bottom:8px'>"+esc(tx)+"</div><div class='row-sb' style='font-size:13px'><div style='display:flex;align-items:center;gap:6px'><button class='btn btn-g' style='width:auto;padding:4px 8px' onclick='voteCmt(\""+r.id+"\",1,\""+hObj.id+"\")'>👍</button><span style='background:#e8f5e9;color:#2e7d32;padding:2px 8px;border-radius:4px;font-weight:700'>"+(up-dn)+"</span><button class='btn btn-g' style='width:auto;padding:4px 8px' onclick='voteCmt(\""+r.id+"\",-1,\""+hObj.id+"\")'>👎</button></div><button class='lnk' style='color:var(--sub);text-decoration:none' onclick='replyToCmt=\""+esc(nm)+"\";renderHouse(\""+hObj.id+"\")'>↪ ответить</button></div></div>";
+  const repCards = reports.filter(r=>r.status==='new'||r.status==='restore_req').slice(0,20).map(r => {
+    const isOn = r.status === 'restore_req';
+    return '<div style="border:1px solid var(--brd);border-radius:10px;padding:9px;margin-top:7px">' +
+      '<div class="row-sb"><b>'+esc(r.addr)+'</b><span class="chip">'+(KM[r.kind]||KM.el).n+'</span></div>' +
+      '<div style="font-size:12px;margin:4px 0">'+esc(r.user_name||'')+': '+esc(r.comment)+'</div>' +
+      (isOn
+        ? '<div style="display:flex;gap:5px"><button class="btn b-green" style="flex:1;padding:6px;font-size:12px" onclick="resolveOnRep(\''+r.id+'\',\''+esc(r.addr)+'\',\''+r.kind+'\',true)">✅ Включение подтвердилось</button><button class="btn b-red" style="flex:1;padding:6px;font-size:12px" onclick="resolveOnRep(\''+r.id+'\',\''+esc(r.addr)+'\',\''+r.kind+'\',false)">❌ Включение не подтвердилось</button></div>'
+        : '<div style="display:flex;gap:5px"><button class="btn b-blue" style="flex:1;padding:6px;font-size:12px" onclick="fillReqFromRep(\''+esc(r.addr)+'\',\''+r.kind+'\',\''+r.id+'\')">📋 Открыть заявку</button><button class="btn b-red" style="flex:1;padding:6px;font-size:12px" onclick="rejectOffRep(\''+r.id+'\')">❌ Отключение не подтвердилось</button></div>'
+      )+'</div>';
+  }).join('') || '<div style="font-size:12px;color:var(--mut)">Новых жалоб и сигналов о включении нет</div>';
+
+  $('app').innerHTML =
+    '<div class="row-sb" style="margin-bottom:8px"><button class="lnk" onclick="goHome()">← На главную</button><b>🛠️ Диспетчерская ЦУП (@Developer)</b></div>' +
+    '<div class="card"><div class="row-sb" style="margin-bottom:6px"><span>Сезон отопления:</span><button class="btn '+(cfg.heatingSeason?'b-amber':'b-gray')+'" style="padding:5px 10px" onclick="cfg.heatingSeason=!cfg.heatingSeason;saveCfg();paintDev()">'+(cfg.heatingSeason?'🔥 Зима (вкл)':'☀️ Лето (выкл)')+'</button></div>' +
+    '<div class="row-sb" style="margin-bottom:6px"><span>Реальный парсер VL.RU:</span><div style="display:flex;gap:5px"><button class="btn '+(cfg.realSyncOn?'b-green':'b-gray')+'" style="padding:5px 10px" onclick="cfg.realSyncOn=!cfg.realSyncOn;saveCfg();paintDev()">'+(cfg.realSyncOn?'🟢 ВКЛ':'⚪ ВЫКЛ')+'</button><button class="btn b-red" style="padding:5px 9px" onclick="delRealOutages()">🧹 Удалить O_REAL</button></div></div>' +
+    '<div class="row-sb"><span>Умные боты-жалобщики:</span><button class="btn '+(cfg.botsOn?'b-blue':'b-gray')+'" style="padding:5px 10px" onclick="cfg.botsOn=!cfg.botsOn;saveCfg();paintDev()">'+(cfg.botsOn?'🤖 ВКЛ':'⚪ ВЫКЛ')+'</button></div></div>' +
+    '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">📰 Опубликовать новость (с фото)</h3>' +
+    '<input id="nTitle" placeholder="Заголовок новости (например: Авария на Толстого)"><textarea id="nText" rows="2" style="margin-top:6px" placeholder="Текст новости для жителей..."></textarea>' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><input id="nImgUrl" placeholder="Ссылка на фото или выберите файл →"><input type="file" id="nImgFile" accept="image/*" style="max-width:130px" onchange="readNewsFile(this)"></div>' +
+    '<button class="btn b-green" style="width:100%;margin-top:7px" onclick="publishNews()">📢 Опубликовать в ленту</button></div>' +
+    '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">📩 Жалобы и сигналы о включении</h3>'+repCards+'</div>' +
+    '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">➕ Открыть заявку на отключение</h3>' +
+    '<select id="dSelH" onchange="if(this.value)addDevChip(this.value)"><option value="">— Выбрать дом из списка —</option>'+hOpts+'</select>' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><input id="dManualH" placeholder="Или дома через запятую (Толстого ул. 30, 32)"><button class="btn b-blue" onclick="addManualChips()">+ В список</button></div>' +
+    '<div id="dChips" style="margin:5px 0"></div>' +
+    '<div style="display:flex;gap:6px"><select id="dDist"><option>Ленинский район</option><option>Первореченский район</option><option>Первомайский район</option><option>Советский район</option><option>Фрунзенский район</option></select>' +
+    '<select id="dStat"><option value="active">Аварийное</option><option value="planned">Плановое</option></select></div>' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><select id="dKind"><option value="cold">Холодная вода</option><option value="hot">Горячая вода</option><option value="el">Электричество</option><option value="heat">Отопление</option></select><select id="dOrg">'+orgOpts+'</select></div>' +
+    '<input id="dReason" style="margin-top:6px" placeholder="Причина отключения"><input id="dEnd" type="datetime-local" style="margin-top:6px">' +
+    '<button class="btn b-amber" style="width:100%;margin-top:8px" onclick="createOutageReq()">🚨 Опубликовать заявку</button></div>' +
+    '<div class="card"><h3 style="font-size:16px;margin-bottom:6px">🔗 Соседние дома и Справочники</h3>' +
+    '<div style="display:flex;gap:6px"><input id="nb1" placeholder="Дом 1"><input id="nb2" placeholder="Соседний дом 2"></div>' +
+    '<button class="btn b-blue" style="width:100%;margin-top:6px" onclick="linkNeighbor()">+ Привязать соседа</button>' +
+    '<div style="display:flex;gap:6px;margin-top:8px"><input id="newOrg" placeholder="Новая УК или служба"><button class="btn b-green" onclick="addCustomOrg()">+ УК</button></div></div>' +
+    '<div class="card"><h3 style="font-size:16px">📋 Активные заявки в городе</h3>'+reqCards+'</div>';
+  paintDevChips();
+}
+
+function addDevChip(a){ a=String(a||'').trim(); if(a && !devHouses.includes(a)){ devHouses.push(a); paintDevChips(); } }
+function addManualChips(){ ($('dManualH').value||'').split(',').forEach(x=>addDevChip(x)); $('dManualH').value=''; }
+function paintDevChips(){ const b=$('dChips'); if(b) b.innerHTML = devHouses.map(a=>'<span class="chip">'+esc(a)+' <button class="lnk" style="color:#dc2626" onclick="devHouses=devHouses.filter(x=>x!==\''+esc(a)+'\');paintDevChips()">×</button></span>').join(''); }
+
+async function createOutageReq(){
+  if (!devHouses.length) addManualChips();
+  if (!devHouses.length) return toast('Добавьте хотя бы один дом');
+  const dist=$('dDist').value, status=$('dStat').value, kind=$('dKind').value, org=$('dOrg').value;
+  const reason=($('dReason').value||'').trim()||'Аварийно-восстановительные работы';
+  const endVal=$('dEnd').value ? new Date($('dEnd').value).getTime() : 0;
+  const reqNum='№' + Math.floor(170000 + Math.random()*9000);
+  const now=Date.now();
+  const hUp=Array.of(), oUp=Array.of();
+  devHouses.forEach((a,i)=>{
+    if(!houses.find(x=>x.addr===a)) hUp.push({id:'H_'+now+'_'+i, addr:a, district:dist});
+    oUp.push({id:'O_MAN_'+now+'_'+i, req_num:reqNum, addr:a, kind, status, org, reason, started_at:now, end_at:endVal});
   });
-  $("mainView").innerHTML=top+"</div>";
+  if(hUp.length) await sb('vl_houses','POST',hUp);
+  await sb('vl_outages','POST',oUp);
+  devHouses=Array.of(); toast('🚨 Заявка '+reqNum+' опубликована!'); syncCloud();
 }
 
-function dateSelHtml(pref,defTs){
-  let d=new Date((defTs||vlNow())+10*3600000),cd=d.getUTCDate(),cm=d.getUTCMonth()+1,cy=d.getUTCFullYear();
-  let ms=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"],doH="",moH="",yoH="";
-  for(let i=1;i<=31;i++)doH+="<option value='"+i+"'"+(i===cd?" selected":"")+">"+i+"</option>";
-  ms.forEach((m,i)=>moH+="<option value='"+(i+1)+"'"+(i+1===cm?" selected":"")+">"+m+"</option>");
-  [2025,2026,2027].forEach(y=>yoH+="<option value='"+y+"'"+(y===cy?" selected":"")+">"+y+"</option>");
-  return "<div style='display:flex;gap:4px;margin-bottom:6px'><select id='"+pref+"D' style='margin:0;flex:1'>"+doH+"</select><select id='"+pref+"M' style='margin:0;flex:2'>"+moH+"</select><select id='"+pref+"Y' style='margin:0;flex:1.3'>"+yoH+"</select></div><input id='"+pref+"T' type='time' value='"+(pref==="en"?"22:00":vlNowTimeStr())+"' style='margin-bottom:6px'>";
-}
-function readDateSel(pref,tm){
-  let d=String($(pref+"D")?.value||"1").padStart(2,"0"),m=String($(pref+"M")?.value||"1").padStart(2,"0"),y=String($(pref+"Y")?.value||"2026"),t=String(tm||"12:00").trim()||"12:00";
-  let ts=Date.parse(y+"-"+m+"-"+d+"T"+t+":00+10:00");return isNaN(ts)?vlNow():ts;
-}
+async function closeSingleHouseOutage(id){ await sb('vl_outages?id=eq.'+encodeURIComponent(id),'PATCH',{status:'closed',end_at:Date.now()}); toast('✅ Дом снят с заявки'); syncCloud(); }
+async function closeWholeReq(num){ await sb('vl_outages?req_num=eq.'+encodeURIComponent(num),'PATCH',{status:'closed',end_at:Date.now()}); toast('🔒 Заявка '+num+' закрыта'); syncCloud(); }
+async function delRealOutages(){ await sb('vl_outages?id=like.O_REAL_*','DELETE'); toast('🧹 Реальные заявки удалены'); syncCloud(); }
 
-async function toggleSub(id){let hObj=houses.find(x=>x.id===id);if(!hObj)return;let k="vl_sub_"+id,sub=localStorage.getItem(k)==="1",nx=Math.max(1,Number(hObj.subs||50)+(sub?-1:1));localStorage.setItem(k,sub?"0":"1");hObj.subs=nx;await sb("vl_houses?id=eq."+encodeURIComponent(id),"PATCH",{subs:nx});toast(sub?"Подписка отменена":"🔔 Вы подписались!");renderHouse(id);}
-async function sendUserReport(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let offs=activeKinds().filter(k=>!swState[k]);if(!offs.length)return toast("Переключите в «нет» то, что отключили!");let det="Подъезд: "+($("repPod")?.value||"—")+", Этаж: "+($("repEt")?.value||"—")+", Кв: "+($("repKv")?.value||"—"),now=vlNow();for(let i=0;i<offs.length;i++){await sb("vl_reports","POST",{id:"R_"+(now+i)+"_"+Math.floor(Math.random()*99),house_id:hObj.id,addr:hObj.addr,kind:offs[i],details:det,status:"new",is_bot:false,created_at:now});await checkMassOutage(hObj,offs[i]);}toast("✅ Сообщение отправлено!");await syncAll();renderHouse(hid);}
-async function postCmt(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let nm=$("cmtName").value.trim()||"Гость",tx=$("cmtTxt").value.trim();if(!tx)return toast("Напишите комментарий!");localStorage.setItem("vl_cmt_name",nm);let now=vlNow(),det="CMT|"+nm.replace(/\|/g,"")+"|"+replyToCmt.replace(/\|/g,"")+"|0|0|"+tx;replyToCmt="";await sb("vl_reports","POST",{id:"C_"+now,house_id:hObj.id,addr:hObj.addr,kind:"cold",details:det,status:"cmt",is_bot:false,created_at:now});toast("💬 Комментарий опубликован");await syncAll();renderHouse(hid);}
-async function voteCmt(id,dir,hid){let r=reports.find(x=>x.id===id);if(!r)return;let p=String(r.details||"").split("|"),up=Number(p[3]||0)+(dir>0?1:0),dn=Number(p[4]||0)+(dir<0?1:0);await sb("vl_reports?id=eq."+encodeURIComponent(id),"PATCH",{details:"CMT|"+p[1]+"|"+p[2]+"|"+up+"|"+dn+"|"+p.slice(5).join("|")});await syncAll();renderHouse(hid);}
-function openSearch(){openMod("<h3>🔍 Поиск адреса ("+houses.length+")</h3><input id='srchIn' placeholder='Улица или район...' oninput='paintSearch()'><div id='srchList' style='max-height:55dvh;overflow-y:auto'></div><button class='btn btn-g' style='margin-top:8px' onclick='closeMod()'>Закрыть</button>");paintSearch();}
-function paintSearch(){let q=($("srchIn")?.value||"").trim().toLowerCase();$("srchList").innerHTML=houses.filter(x=>!q||x.addr.toLowerCase().includes(q)||x.district.toLowerCase().includes(q)).slice(0,50).map(x=>"<div style='padding:9px 4px;border-bottom:1px solid var(--brd);cursor:pointer' onclick='closeMod();openHouse(\""+x.id+"\")'><b>"+esc(x.addr)+"</b><div style='font-size:12px;color:var(--sub)'>"+esc(x.district)+" • "+Number(x.subs||50)+" подписчиков</div></div>").join("")||"<div style='color:var(--sub);padding:10px'>Ничего не найдено</div>";}
-function openDevOrLogin(){if(isDev){curView="dev";renderDev();return;}openMod("<h3>🚪 Вход в диспетчерскую VL.RU</h3><input id='devLIn' placeholder='developer'><button class='btn' onclick='if($(\"devLIn\").value.trim().toLowerCase()===\"developer\"){isDev=true;localStorage.setItem(\"vl_is_dev\",\"1\");closeMod();curView=\"dev\";renderDev();}else toast(\"Неверный логин\")'>Войти</button>");}
-function openEditUkMod(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let cur=houseSpecs(hObj).org,opts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===cur?" selected":"")+">"+esc(o)+"</option>").join("");openMod("<h3>🏢 Управляющая компания</h3><p style='font-size:13px;color:var(--sub);margin:4px 0 8px'><b>"+esc(hObj.addr)+"</b></p><select onchange='$(\"ukIn\").value=this.value'>"+opts+"</select><input id='ukIn' value='"+esc(cur)+"'><button class='btn' style='margin-bottom:6px' onclick='if(!cfg.houseOrgs)cfg.houseOrgs={};cfg.houseOrgs[\""+hid+"\"]=$(\"ukIn\").value.trim();saveCfg().then(()=>{closeMod();toast(\"✅ УК сохранена\");renderHouse(\""+hid+"\");})'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
-function renderDev(){
-  let actAndPlan=outages.filter(o=>o.status==="active"||o.status==="planned"),reps=reports.filter(r=>r.status==="new"&&!String(r.details||"").startsWith("CMT|"));
-  let orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'>"+esc(o)+"</option>").join("")+"<option value='—'>— (без организации)</option>";
-  let kindOpts=activeKinds().map(k=>"<option value='"+k+"'>"+CATS[k].ico+" "+CATS[k].n+"</option>").join("");
-  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
-  let hOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"' data-id='"+esc(x.id)+"'>"+esc(x.addr)+" ("+esc(x.district)+")</option>").join("");
-  let hIdOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.id)+"'>"+esc(x.addr)+" ("+esc(x.district)+")</option>").join("");
-  let nbList="";if(cfg.neighbors)Object.keys(cfg.neighbors).forEach(hid=>{let arr=cfg.neighbors[hid];if(!Array.isArray(arr)||!arr.length)return;let mObj=houses.find(x=>x.id===hid);if(!mObj)return;nbList+="<div style='font-size:12px;margin-top:6px'><b>Для "+esc(mObj.addr)+":</b><br>"+arr.map(nid=>{let nObj=houses.find(x=>x.id===nid);return nObj?("<span class='sub-pill'>"+esc(nObj.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='delCustomNeighbor(\""+hid+"\",\""+nid+"\")'>×</b></span> "):"";}).join("")+"</div>";});
+async function addHouseToReq(num){
+  const addStr = prompt('Введите дополнительные дома через запятую:');
+  if (!addStr) return;
+  const base = outages.find(o=>String(o.req_num||o.id)===num); if(!base) return;
+  const list = addStr.split(',').map(x=>x.trim()).filter(Boolean);
+  const now = Date.now();
+  const oUp = list.map((a,i)=>({id:'O_MAN_'+now+'_'+i, req_num:num, addr:a, kind:base.kind, status:base.status, org:base.org, reason:base.reason, started_at:base.started_at, end_at:base.end_at}));
+  await sb('vl_outages','POST',oUp); toast('✅ Дома добавлены в заявку '+num); syncCloud();
+}
+async function rejectOffRep(id){ await sb('vl_reports?id=eq.'+encodeURIComponent(id),'PATCH',{status:'rejected'}); toast('❌ Отмечено: Отключение не подтвердилось'); syncCloud(); }
 
-  let h="<div class='row-sb' style='margin-bottom:10px'><button class='lnk' onclick='openHome()'>← На сайт VL.RU</button><button class='lnk' style='color:var(--bad)' onclick='isDev=false;localStorage.removeItem(\"vl_is_dev\");openHome()'>Выйти</button></div><h2 style='margin-bottom:10px'>🛠️ Диспетчерская (developer)</h2>";
-  h+="<div class='box'><div class='row-sb'><div><b>♨️ Сезон отопления</b><div style='font-size:12px;color:var(--sub)'>"+(cfg.heatOn?"Зима (включено)":"Лето (убрано)")+"</div></div><button class='btn' style='width:auto;padding:8px 12px;background:"+(cfg.heatOn?"#ff7043":"#1565c0")+"' onclick='cfg.heatOn=!cfg.heatOn;saveCfg().then(renderDev)'>"+(cfg.heatOn?"☀️ Убрать (Лето)":"❄️ Включить (Зима)")+"</button></div></div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>🤖 Управление ботами</h4><div style='display:flex;gap:6px;margin-bottom:6px'><button class='btn' style='flex:1;padding:8px;font-size:12px' onclick='triggerBotOutage()'>🚨 Авария ботов (1–5 д.)</button><button class='btn btn-g' style='flex:1;padding:8px;font-size:12px' onclick='triggerBotReports()'>📩 Жалобы ботов</button></div><div style='display:flex;gap:6px'><button class='btn btn-g' style='flex:1;padding:8px;font-size:12px' onclick='closeAllBotOutages()'>🔒 Закрыть все ботов</button><button class='btn btn-d' style='flex:1;padding:8px;font-size:12px' onclick='clearAutoSpamOutages()'>🧹 Удалить спам ботов</button></div></div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>🚨 Открыть заявку</h4><select id='devSelH' onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"devAddr\").value=o.value;$(\"devDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select><input id='devAddr' placeholder='Или впишите адрес...'><button class='btn btn-g' style='padding:7px;font-size:13px;margin-bottom:6px' onclick='let a=$(\"devAddr\").value.trim();if(a){devMultiAddrs.push({addr:a,dist:$(\"devDist\").value});$(\"devAddr\").value=\"\";renderDev();}'>+ Добавить дом в заявку ("+devMultiAddrs.length+")</button><div style='margin-bottom:6px'>"+devMultiAddrs.map((x,i)=>"<span class='sub-pill'>"+esc(x.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='devMultiAddrs.splice("+i+",1);renderDev()'>×</b></span> ").join("")+"</div><select id='devDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><select id='devMode'><option value='active'>🚨 Аварийное (активное)</option><option value='planned'>📅 Плановое (заранее)</option></select><div style='font-size:12px;color:var(--sub)'>Дата и время начала (можно 9 ноября или любую дату):</div>"+dateSelHtml("st",vlNow())+"<select id='devKind'>"+kindOpts+"</select><select id='devOrg'>"+orgOpts+"</select><input id='devReason' placeholder='Причина...'><div style='font-size:12px;color:var(--sub)'>Дата и время окончания:</div>"+dateSelHtml("en",vlNow())+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0'><input id='devUnk' type='checkbox' style='width:auto;margin:0'> Время окончания неизвестно</label><button class='btn' onclick='createOutage()'>Опубликовать</button></div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>🏘️ Соседние дома (с любой улицы)</h4><select id='nbMainSel'>"+hIdOpts+"</select><select id='nbSubSel'>"+hIdOpts+"</select><button class='btn btn-g' onclick='addCustomNeighbor()'>+ Привязать соседа</button>"+nbList+"</div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>🗑️ Управление домами (район / удалить)</h4><select id='mgSel' onchange='if(this.value)$(\"mgInp\").value=this.value'>"+hOpts+"</select><input id='mgInp' placeholder='Или впишите адрес...'><select id='mgDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><div style='display:flex;gap:6px'><button class='btn btn-g' style='padding:8px;font-size:13px' onclick='manageHouse(\"fix\")'>✏️ Сменить район</button><button class='btn btn-d' style='padding:8px;font-size:13px' onclick='manageHouse(\"del\")'>🗑️ Удалить дом</button></div></div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>➕ Добавить дом / 🏢 Добавить УК</h4><input id='newHA' placeholder='Новый адрес...'><select id='newHD'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><button class='btn btn-g' style='margin-bottom:8px' onclick='addHouseOnly()'>Добавить адрес</button><input id='newOrg' placeholder='Новая УК или организация...'><button class='btn btn-g' onclick='addOrgOnly()'>Добавить УК в облако</button></div>";
-  h+="<div class='box'><h4 style='margin-bottom:8px'>📩 Жалобы ("+reps.length+")</h4>"+(reps.slice(0,20).map(r=>"<div style='padding:7px 0;border-bottom:1px solid var(--brd);font-size:13px'><b>"+esc(r.addr)+"</b> • "+(CATS[r.kind]?.n||r.kind)+" ("+agoTxt(r.created_at)+")<div style='color:var(--sub);font-size:12px'>"+esc(r.details)+"</div><div style='display:flex;gap:6px;margin-top:4px'><button class='btn' style='padding:5px;font-size:12px' onclick='openAppMod(\""+r.id+"\")'>✅ Открыть</button><button class='btn btn-g' style='padding:5px;font-size:12px' onclick='sb(\"vl_reports?id=eq."+r.id+"\",\"PATCH\",{status:\"rejected\"}).then(()=>syncAll().then(renderDev))'>Отклонить</button></div></div>").join("")||"<div style='color:var(--sub);font-size:13px'>Нет новых жалоб</div>")+"</div>";
-  let byReq={};actAndPlan.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  h+="<div class='box'><h4 style='margin-bottom:8px'>⚡ Заявки ("+Object.keys(byReq).length+" / "+actAndPlan.length+" домов)</h4>"+Object.keys(byReq).map(req=>{let grp=byReq[req].slice().sort((a,b)=>{let sa=String(a.addr||"").split(" ").slice(0,-1).join(" "),sb=String(b.addr||"").split(" ").slice(0,-1).join(" ");return sa!==sb?sa.localeCompare(sb,"ru"):cmpHouseNum(String(a.addr||"").split(" ").pop(),String(b.addr||"").split(" ").pop());}),m=grp[0],c=CATS[m.kind]||CATS.cold;return "<div style='padding:8px 0;border-bottom:1px solid var(--brd);font-size:13px'><div class='row-sb'><b>"+c.ico+" "+c.n+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</b>"+(m.status==="planned"?"<span class='sub-pill' style='margin:0'>ПЛАН</span>":"")+"</div><div style='color:var(--sub);font-size:12px'>"+esc(m.reason)+" • "+esc(m.org)+"</div><div style='margin:4px 0'>"+grp.map(o=>"<span class='sub-pill'>"+esc(o.addr)+" <b style='color:var(--bad);cursor:pointer' onclick='closeOutage(\""+o.id+"\")'>×</b></span> ").join("")+"</div><div style='display:flex;gap:4px;margin-top:4px;flex-wrap:wrap'><button class='btn' style='flex:1;padding:5px;font-size:11px' onclick='openAddToReqMod(\""+esc(req)+"\")'>➕ Дома</button><button class='btn btn-g' style='flex:1;padding:5px;font-size:11px' onclick='openExtendReqMod(\""+esc(req)+"\")'>⏰ Время</button><button class='btn btn-g' style='flex:1;padding:5px;font-size:11px' onclick='openEditReqMod(\""+esc(req)+"\")'>✏️ Изменить</button><button class='btn btn-d' style='width:100%;padding:5px;font-size:11px;margin-top:3px' onclick='closeWholeReq(\""+esc(req)+"\")'>🔒 Закрыть всю заявку</button></div></div>";}).join("")+"</div>";
-  $("mainView").innerHTML=h;
-}
-async function triggerBotOutage(){if(!houses.length)return;let now=vlNow(),orgs=allOrgs(),baseH=houses[Math.floor(Math.random()*houses.length)],stP=String(baseH.addr||"").trim().split(" ").slice(0,-1).join(" ").toLowerCase(),pool=houses.filter(x=>stP&&String(x.addr||"").toLowerCase().startsWith(stP+" "));if(!pool.length)pool=[baseH];let picked=pool.slice(0,Math.min(pool.length,1+Math.floor(Math.random()*5))),ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],rsn=REASONS[k][Math.floor(Math.random()*REASONS[k].length)],org=orgs[Math.floor(Math.random()*orgs.length)],req="№"+(171000+Math.floor(Math.random()*9000)),endAt=now+(2+Math.floor(Math.random()*8))*3600000;for(let i=0;i<picked.length;i++)await sb("vl_outages","POST",{id:"O_AU_"+(now+i)+"_"+i,house_id:picked[i].id,addr:picked[i].addr,district:picked[i].district,kind:k,reason:rsn,org,req_num:req,status:"active",started_at:now,end_at:endAt,is_mass:picked.length>1});toast("🚨 Авария ботов "+req+" ("+picked.length+" д.)!");await syncAll();renderDev();}
-async function triggerBotReports(){if(!houses.length)return;let now=vlNow(),h=houses[Math.floor(Math.random()*houses.length)],ks=activeKinds(),k=ks[Math.floor(Math.random()*ks.length)],cnt=1+Math.floor(Math.random()*2);for(let i=0;i<cnt;i++){let rep={id:"R_BT_"+(now+i)+"_"+i,house_id:h.id,addr:h.addr,kind:k,details:"Подъезд "+(1+Math.floor(Math.random()*4))+", кв. "+(1+Math.floor(Math.random()*120)),status:"new",is_bot:true,created_at:now-i*60000};await sb("vl_reports","POST",rep);reports.unshift(rep);}await checkMassOutage(h,k);toast("📩 Боты пожаловались на "+h.addr+"!");await syncAll();renderDev();}
-async function closeAllBotOutages(){let now=vlNow(),c=0;for(let o of outages){if((o.status==="active"||o.status==="planned")&&(String(o.id||"").startsWith("O_AU_")||String(o.id||"").startsWith("O_PL_")||String(o.id||"").startsWith("O_MASS_"))){let p={status:"closed"};if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);c++;}}toast("🔒 Закрыто заявок ботов: "+c);await syncAll();renderDev();}
-async function clearAutoSpamOutages(){await sb("vl_outages?id=like.O_PL_*","DELETE");await sb("vl_outages?id=like.O_AU_*","DELETE");await sb("vl_outages?id=like.O_MASS_*","DELETE");await sb("vl_reports?is_bot=eq.true","DELETE");toast("🧹 Удалены только заявки ботов!");await syncAll();renderDev();}
-async function addCustomNeighbor(){let h1=$("nbMainSel")?.value,h2=$("nbSubSel")?.value;if(!h1||!h2||h1===h2)return toast("Выберите два разных дома!");if(!cfg.neighbors)cfg.neighbors={};if(!Array.isArray(cfg.neighbors[h1]))cfg.neighbors[h1]=new Array();if(!cfg.neighbors[h1].includes(h2))cfg.neighbors[h1].push(h2);await saveCfg();toast("✅ Соседний дом привязан!");renderDev();}
-async function delCustomNeighbor(h1,h2){if(cfg.neighbors&&Array.isArray(cfg.neighbors[h1])){cfg.neighbors[h1]=cfg.neighbors[h1].filter(x=>x!==h2);await saveCfg();toast("🗑️ Связь удалена");renderDev();}}
-async function createOutage(){let a=$("devAddr").value.trim()||$("devSelH").value.trim(),d=$("devDist").value,list=devMultiAddrs.slice();if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});if(!list.length)return toast("Выберите или впишите адрес!");let md=$("devMode").value,k=$("devKind").value,org=$("devOrg").value,rsn=$("devReason").value.trim()||REASONS[k][0],stAt=readDateSel("st",$("stT").value),enAt=$("devUnk").checked?0:readDateSel("en",$("enT").value),req="№"+(171000+Math.floor(Math.random()*9000));for(let i=0;i<list.length;i++){let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());if(!hObj){hObj={id:"HC_"+(vlNow()+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}await sb("vl_outages","POST",{id:"O_"+(vlNow()+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1});}devMultiAddrs=new Array();toast("✅ Заявка "+req+" ("+vlFmt(stAt,true)+") создана!");await syncAll();renderDev();}
-async function manageHouse(m){let a=($("mgInp").value||$("mgSel").value||"").trim(),d=$("mgDist").value;if(!a)return toast("Укажите адрес!");if(m==="del"){await sb("vl_houses?addr=ilike."+encodeURIComponent(a),"DELETE");await sb("vl_outages?addr=ilike."+encodeURIComponent(a),"DELETE");toast("🗑️ Дом удалён!");}else{await sb("vl_houses?addr=ilike."+encodeURIComponent(a),"PATCH",{district:d});await sb("vl_outages?addr=ilike."+encodeURIComponent(a),"PATCH",{district:d});toast("✅ Район изменён!");}await syncAll();renderDev();}
-async function addHouseOnly(){let a=$("newHA").value.trim(),d=$("newHD").value;if(!a)return toast("Введите адрес!");if(houses.some(x=>x.addr.toLowerCase()===a.toLowerCase()))return toast("Этот дом уже есть!");let hObj={id:"HC_"+vlNow(),addr:a,district:d,subs:65,is_custom:true};let res=await sb("vl_houses","POST",hObj);if(!res)return toast("❌ Ошибка базы!");houses.push(hObj);$("newHA").value="";toast("✅ Дом добавлен!");renderDev();}
-async function addOrgOnly(){let v=$("newOrg").value.trim();if(!v)return toast("Введите название!");if(!Array.isArray(cfg.customOrgs))cfg.customOrgs=new Array();if(!cfg.customOrgs.includes(v))cfg.customOrgs.unshift(v);await saveCfg();$("newOrg").value="";toast("✅ УК сохранена!");renderDev();}
-function openAppMod(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'>"+esc(o)+"</option>").join("")+"<option value='—'>—</option>";openMod("<h3>🚨 Оформление заявки</h3><p style='font-size:13px;margin:4px 0 8px'><b>"+esc(r.addr)+"</b></p><select id='apOrg'>"+orgOpts+"</select><input id='apRsn' value='"+esc(REASONS[r.kind][0])+"'>"+dateSelHtml("ap",vlNow())+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0'><input id='apU' type='checkbox' style='width:auto;margin:0'> Время неизвестно</label><button class='btn' onclick='confApp(\""+rid+"\")'>Открыть</button>");}
-async function confApp(rid){let r=reports.find(x=>x.id===rid);if(!r)return;let hObj=houses.find(x=>x.id===r.house_id)||{id:r.house_id,addr:r.addr,district:"Ленинский район"},enAt=$("apU").checked?0:readDateSel("ap",$("apT").value),now=vlNow();await sb("vl_outages","POST",{id:"O_"+now,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:r.kind,reason:$("apRsn").value.trim()||REASONS[r.kind][0],org:$("apOrg").value,req_num:"№"+(171000+Math.floor(Math.random()*9000)),status:"active",started_at:now,end_at:enAt,is_mass:false});await sb("vl_reports?id=eq."+encodeURIComponent(rid),"PATCH",{status:"approved"});closeMod();toast("✅ Открыто!");await syncAll();renderDev();}
-function openAddToReqMod(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));if(!grp.length)return;addReqAddrs=new Array();let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru")),hOpts="<option value=''>— Выберите дом —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"'>"+esc(x.addr)+"</option>").join("");openMod("<h3>➕ Добавить дома в "+esc(req)+"</h3><select onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"addReqInp\").value=o.value;$(\"addReqDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select><input id='addReqInp' placeholder='Или впишите адрес...'><select id='addReqDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><button class='btn btn-g' style='margin-bottom:6px' onclick='let a=$(\"addReqInp\").value.trim(),d=$(\"addReqDist\").value;if(a){addReqAddrs.push({addr:a,dist:d});$(\"addReqInp\").value=\"\";$(\"addReqTags\").innerHTML=addReqAddrs.map(x=>\"<span class=sub-pill>\"+esc(x.addr)+\"</span> \").join(\"\");}'>+ В список</button><div id='addReqTags' style='margin-bottom:6px'></div><button class='btn' style='margin-bottom:6px' onclick='saveAddToReq(\""+esc(req)+"\")'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
-async function saveAddToReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));if(!grp.length)return;let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район",list=addReqAddrs.slice();if(a&&!list.some(x=>x.addr.toLowerCase()===a.toLowerCase()))list.push({addr:a,dist:d});if(!list.length)return toast("Добавьте дом!");let m=grp[0],now=vlNow();for(let i=0;i<list.length;i++){if(grp.some(g=>g.addr.toLowerCase()===list[i].addr.toLowerCase()))continue;let hObj=houses.find(x=>x.addr.toLowerCase()===list[i].addr.toLowerCase());if(!hObj){hObj={id:"HC_"+(now+i),addr:list[i].addr,district:list[i].dist,subs:60,is_custom:true};await sb("vl_houses","POST",hObj);houses.push(hObj);}await sb("vl_outages","POST",{id:"O_"+(now+i)+"_"+i,house_id:hObj.id,addr:hObj.addr,district:hObj.district,kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true});}addReqAddrs=new Array();closeMod();toast("✅ Добавлено!");await syncAll();renderDev();}
-function openExtendReqMod(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));if(!grp.length)return;openMod("<h3>⏰ Изменить время "+esc(req)+"</h3>"+dateSelHtml("ext",Number(grp[0].end_at||0)||vlNow())+"<label style='display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0'><input id='extUnk' type='checkbox' style='width:auto;margin:0'> Время окончания неизвестно</label><button class='btn' style='margin-bottom:6px' onclick='saveExtendReq(\""+esc(req)+"\")'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
-async function saveExtendReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned")),newEnd=$("extUnk")?.checked?0:readDateSel("ext",$("extT")?.value);for(let o of grp)await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{end_at:newEnd});closeMod();toast("⏰ Время обновлено!");await syncAll();renderDev();}
-function openEditReqMod(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));if(!grp.length)return;let m=grp[0],orgOpts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===m.org?" selected":"")+">"+esc(o)+"</option>").join("")+"<option value='—'>—</option>";openMod("<h3>✏️ Изменить заявку "+esc(req)+"</h3><select id='edReqOrg'>"+orgOpts+"</select><input id='edReqRsn' value='"+esc(m.reason)+"'><button class='btn' style='margin-bottom:6px' onclick='saveEditReq(\""+esc(req)+"\")'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
-async function saveEditReq(req){let org=$("edReqOrg")?.value||"—",rsn=($("edReqRsn")?.value||"").trim();if(!rsn)return toast("Введите причину!");await sb("vl_outages?req_num=eq."+encodeURIComponent(req)+"&status=in.(active,planned)","PATCH",{org,reason:rsn});closeMod();toast("✅ Обновлено!");await syncAll();renderDev();}
-async function closeOutage(id){let now=vlNow(),o=outages.find(x=>x.id===id),p={status:"closed"};if(!o||!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(id),"PATCH",p);toast("🔒 Дом закрыт!");await syncAll();if(curView==="dev")renderDev();}
-async function closeWholeReq(req){let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned")),now=vlNow();for(let o of grp){let p={status:"closed"};if(!Number(o.end_at||0)||Number(o.end_at)>now)p.end_at=now;await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",p);}toast("🔒 Заявка "+req+" закрыта!");await syncAll();renderDev();}
-window.addEventListener("load",()=>{syncAll();setInterval(syncAll,4000);});
-function dateSelHtml(pref,defTs){
-  let d=new Date((defTs||vlNow())+10*3600000),cd=d.getUTCDate(),cm=d.getUTCMonth()+1,cy=d.getUTCFullYear();
-  let ms=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"],doH="",moH="",yoH="";
-  for(let i=1;i<=31;i++)doH+="<option value='"+i+"'"+(i===cd?" selected":"")+">"+i+"</option>";
-  ms.forEach((m,i)=>moH+="<option value='"+(i+1)+"'"+(i+1===cm?" selected":"")+">"+m+"</option>");
-  [2025,2026,2027].forEach(y=>yoH+="<option value='"+y+"'"+(y===cy?" selected":"")+">"+y+"</option>");
-  return "<div style='display:flex;gap:4px;margin-bottom:6px'><select id='"+pref+"D' style='margin:0;flex:1'>"+doH+"</select><select id='"+pref+"M' style='margin:0;flex:2'>"+moH+"</select><select id='"+pref+"Y' style='margin:0;flex:1.3'>"+yoH+"</select></div><input id='"+pref+"T' type='time' value='"+(pref==="en"?"22:00":vlNowTimeStr())+"' style='margin-bottom:6px'>";
-}
-function readDateSel(pref,tm){
-  let d=String($(pref+"D")?.value||"1").padStart(2,"0"),m=String($(pref+"M")?.value||"1").padStart(2,"0"),y=String($(pref+"Y")?.value||"2026"),t=String(tm||"12:00").trim()||"12:00";
-  let ts=Date.parse(y+"-"+m+"-"+d+"T"+t+":00+10:00");return isNaN(ts)?vlNow():ts;
+function fillReqFromRep(addr, kind, id){
+  devHouses = Array.of(addr);
+  sb('vl_reports?id=eq.'+encodeURIComponent(id),'PATCH',{status:'accepted'});
+  paintDev();
+  setTimeout(()=>{ if($('dKind')) $('dKind').value = kind; toast('📋 Адрес '+addr+' подставлен — можно добавить ещё дома!'); }, 60);
 }
 
-async function toggleSub(id){let hObj=houses.find(x=>x.id===id);if(!hObj)return;let k="vl_sub_"+id,sub=localStorage.getItem(k)==="1",nx=Math.max(1,Number(hObj.subs||50)+(sub?-1:1));localStorage.setItem(k,sub?"0":"1");hObj.subs=nx;await sb("vl_houses?id=eq."+encodeURIComponent(id),"PATCH",{subs:nx});toast(sub?"Подписка отменена":"🔔 Вы подписались!");renderHouse(id);}
-async function sendUserReport(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let offs=activeKinds().filter(k=>!swState[k]);if(!offs.length)return toast("Переключите в «нет» то, что отключили!");let det="Подъезд: "+($("repPod")?.value||"—")+", Этаж: "+($("repEt")?.value||"—")+", Кв: "+($("repKv")?.value||"—"),now=vlNow();for(let i=0;i<offs.length;i++){await sb("vl_reports","POST",{id:"R_"+(now+i)+"_"+Math.floor(Math.random()*99),house_id:hObj.id,addr:hObj.addr,kind:offs[i],details:det,status:"new",is_bot:false,created_at:now});await checkMassOutage(hObj,offs[i]);}toast("✅ Сообщение отправлено!");await syncAll();renderHouse(hid);}
-async function postCmt(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let nm=$("cmtName").value.trim()||"Гость",tx=$("cmtTxt").value.trim();if(!tx)return toast("Напишите комментарий!");localStorage.setItem("vl_cmt_name",nm);let now=vlNow(),det="CMT|"+nm.replace(/\|/g,"")+"|"+replyToCmt.replace(/\|/g,"")+"|0|0|"+tx;replyToCmt="";await sb("vl_reports","POST",{id:"C_"+now,house_id:hObj.id,addr:hObj.addr,kind:"cold",details:det,status:"cmt",is_bot:false,created_at:now});toast("💬 Комментарий опубликован");await syncAll();renderHouse(hid);}
-async function voteCmt(id,dir,hid){let r=reports.find(x=>x.id===id);if(!r)return;let p=String(r.details||"").split("|"),up=Number(p[3]||0)+(dir>0?1:0),dn=Number(p[4]||0)+(dir<0?1:0);await sb("vl_reports?id=eq."+encodeURIComponent(id),"PATCH",{details:"CMT|"+p[1]+"|"+p[2]+"|"+up+"|"+dn+"|"+p.slice(5).join("|")});await syncAll();renderHouse(hid);}
-function openSearch(){openMod("<h3>🔍 Поиск адреса ("+houses.length+")</h3><input id='srchIn' placeholder='Улица или район...' oninput='paintSearch()'><div id='srchList' style='max-height:55dvh;overflow-y:auto'></div><button class='btn btn-g' style='margin-top:8px' onclick='closeMod()'>Закрыть</button>");paintSearch();}
-function paintSearch(){let q=($("srchIn")?.value||"").trim().toLowerCase();$("srchList").innerHTML=houses.filter(x=>!q||x.addr.toLowerCase().includes(q)||x.district.toLowerCase().includes(q)).slice(0,50).map(x=>"<div style='padding:9px 4px;border-bottom:1px solid var(--brd);cursor:pointer' onclick='closeMod();openHouse(\""+x.id+"\")'><b>"+esc(x.addr)+"</b><div style='font-size:12px;color:var(--sub)'>"+esc(x.district)+" • "+Number(x.subs||50)+" подписчиков</div></div>").join("")||"<div style='color:var(--sub);padding:10px'>Ничего не найдено</div>";}
-function openDevOrLogin(){if(isDev){curView="dev";renderDev();return;}openMod("<h3>🚪 Вход в диспетчерскую VL.RU</h3><input id='devLIn' placeholder='developer'><button class='btn' onclick='if($(\"devLIn\").value.trim().toLowerCase()===\"developer\"){isDev=true;localStorage.setItem(\"vl_is_dev\",\"1\");closeMod();curView=\"dev\";renderDev();}else toast(\"Неверный логин\")'>Войти</button>");}
-function openEditUkMod(hid){let hObj=houses.find(x=>x.id===hid);if(!hObj)return;let cur=houseSpecs(hObj).org,opts=allOrgs().map(o=>"<option value='"+esc(o)+"'"+(o===cur?" selected":"")+">"+esc(o)+"</option>").join("");openMod("<h3>🏢 Управляющая компания</h3><p style='font-size:13px;color:var(--sub);margin:4px 0 8px'><b>"+esc(hObj.addr)+"</b></p><select onchange='$(\"ukIn\").value=this.value'>"+opts+"</select><input id='ukIn' value='"+esc(cur)+"'><button class='btn' style='margin-bottom:6px' onclick='if(!cfg.houseOrgs)cfg.houseOrgs={};cfg.houseOrgs[\""+hid+"\"]=$(\"ukIn\").value.trim();saveCfg().then(()=>{closeMod();toast(\"✅ УК сохранена\");renderHouse(\""+hid+"\");})'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");}
-// === ПАКЕТНЫЙ ВВОД ДОМОВ ЧЕРЕЗ ЗАПЯТУЮ (НАПРИМЕР: «АДМИРАЛА КУЗНЕЦОВА УЛ. 52, 54, 54А, 56») ===
-function expandCommaAddrs(rawStr,defDist){
-  let s=String(rawStr||"").trim();if(!s)return new Array();
-  let parts=s.split(",").map(x=>x.trim()).filter(Boolean);
-  let res=new Array(),baseStreet="";
-  parts.forEach((p,idx)=>{
-    let full=p;
-    if(idx===0){
-      let tokens=p.split(/\s+/);
-      if(tokens.length>=2){baseStreet=tokens.slice(0,-1).join(" ");}
-    }else if(baseStreet&&/^\d/.test(p)){
-      full=baseStreet+" "+p;
-    }
-    let found=houses.find(x=>x.addr.toLowerCase()===full.toLowerCase());
-    res.push({addr:found?found.addr:full,dist:found?found.district:defDist});
-  });
-  return res;
+async function resolveOnRep(id, addr, kind, ok){
+  if (ok) {
+    await sb('vl_reports?id=eq.'+encodeURIComponent(id),'PATCH',{status:'on_confirmed'});
+    const hits = outages.filter(o=>o.addr===addr && o.kind===kind && o.status==='active');
+    for (const h of hits) await sb('vl_outages?id=eq.'+encodeURIComponent(h.id),'PATCH',{status:'closed',end_at:Date.now()});
+    toast('✅ Включение подтвердилось — заявка закрыта только для '+addr);
+  } else {
+    await sb('vl_reports?id=eq.'+encodeURIComponent(id),'PATCH',{status:'on_rejected'});
+    toast('❌ Отмечено: Включение не подтвердилось');
+  }
+  syncCloud();
 }
 
-const _origCreateOutageBulk=createOutage;
-createOutage=async function(){
-  let a=($("devAddr")?.value||"").trim(),d=$("devDist")?.value||"Ленинский район";
-  if(a&&a.includes(",")){
-    expandCommaAddrs(a,d).forEach(it=>{
-      if(!devMultiAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))devMultiAddrs.push(it);
-    });
-    $("devAddr").value="";
-  }
-  await _origCreateOutageBulk();
-};
-
-const _origSaveAddToReqBulk=saveAddToReq;
-saveAddToReq=async function(req){
-  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район";
-  if(a&&a.includes(",")){
-    expandCommaAddrs(a,d).forEach(it=>{
-      if(!addReqAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))addReqAddrs.push(it);
-    });
-    $("addReqInp").value="";
-  }
-  await _origSaveAddToReqBulk(req);
-};
-
-const _origRenderDevBulk=renderDev;
-renderDev=function(){
-  _origRenderDevBulk();
-  let inp=$("devAddr");
-  if(inp){
-    inp.placeholder="Улица и дома через запятую: Толстого ул. 42, 44, 45...";
-    let addBtn=inp.nextElementSibling;
-    if(addBtn&&addBtn.tagName==="BUTTON"){
-      addBtn.onclick=function(){
-        let a=$("devAddr").value.trim(),d=$("devDist").value;
-        if(!a)return toast("Введите улицу и номер(а) дома!");
-        expandCommaAddrs(a,d).forEach(it=>{
-          if(!devMultiAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))devMultiAddrs.push(it);
-        });
-        $("devAddr").value="";renderDev();
-      };
-    }
-  }
-};
-  // === ПАКЕТНЫЙ ВВОД В «➕ ДОМА», ПОДСЧЁТ ЖАЛОБ (ДО 2 Ч.) И ПРАВИЛО 3 ЧАСОВ НА КАРТОЧКЕ ДОМА ===
-openAddToReqMod=function(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  addReqAddrs=new Array();
-  let sorted=houses.slice().sort((a,b)=>a.addr.localeCompare(b.addr,"ru"));
-  let hOpts="<option value=''>— Выберите дом ("+sorted.length+") —</option>"+sorted.map(x=>"<option value='"+esc(x.addr)+"' data-d='"+esc(x.district)+"'>"+esc(x.addr)+"</option>").join("");
-  openMod("<h3>➕ Добавить дома в "+esc(req)+"</h3><select onchange='let o=this.options[this.selectedIndex];if(o.value){$(\"addReqInp\").value=o.value;$(\"addReqDist\").value=o.dataset.d||\"Ленинский район\";}'>"+hOpts+"</select><input id='addReqInp' placeholder='Улица и дома через запятую: Толстого ул. 42, 44, 45...'><select id='addReqDist'><option>Ленинский район</option><option>Первомайский район</option><option>Первореченский район</option><option>Советский район</option><option>Фрунзенский район</option></select><button class='btn btn-g' style='margin-bottom:6px' onclick='let a=$(\"addReqInp\").value.trim(),d=$(\"addReqDist\").value;if(a){expandCommaAddrs(a,d).forEach(it=>{if(!addReqAddrs.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))addReqAddrs.push(it);});$(\"addReqInp\").value=\"\";$(\"addReqTags\").innerHTML=addReqAddrs.map(x=>\"<span class=sub-pill>\"+esc(x.addr)+\"</span> \").join(\"\");}'>+ В список</button><div id='addReqTags' style='margin-bottom:6px'></div><button class='btn' style='margin-bottom:6px' onclick='saveAddToReq(\""+esc(req)+"\")'>Сохранить</button><button class='btn btn-g' onclick='closeMod()'>Отмена</button>");
-};
-
-renderBlackoutCardsHtml=function(list,sortMode="fresh"){
-  let byReq={};list.forEach(o=>{let r=o.req_num||o.id;if(!byReq[r])byReq[r]=new Array();byReq[r].push(o);});
-  let groups=Object.keys(byReq).map(req=>({req,grp:byReq[req],m:byReq[req].find(x=>x.status==="active"||x.status==="planned")||byReq[req][0]}));
-  if(sortMode==="big")groups.sort((a,b)=>b.grp.length-a.grp.length);
-  else if(sortMode==="long")groups.sort((a,b)=>Number(a.m.started_at||0)-Number(b.m.started_at||0));
-  else groups.sort((a,b)=>Number(b.m.started_at||0)-Number(a.m.started_at||0));
-
-  let now=vlNow(),out="";
-  groups.forEach(({req,grp,m})=>{
-    let c=CATS[m.kind]||CATS.cold,stTs=Number(m.started_at||now),enTs=Number(m.end_at||0);
-    let dtLine=enTs?(vlFmt(stTs,true)+" — "+vlFmt(enTs,true)):vlFmt(stTs,true);
-    let durH=Math.max(1,Math.round((enTs?(enTs-stTs):(now-stTs))/3600000));
-    let durTxt=durH>=24?(Math.floor(durH/24)+" "+plur(Math.floor(durH/24),"день","дня","дней")):(durH+" "+plur(durH,"час","часа","часов"));
-    let hIds=new Set(grp.map(x=>x.house_id));
-    let endBound=(m.status==="closed"&&enTs)?enTs:now;
-    let repCnt=reports.filter(r=>!String(r.details||"").startsWith("CMT|")&&hIds.has(r.house_id)&&r.kind===m.kind&&Number(r.created_at||0)>=(stTs-2*3600000)&&Number(r.created_at||0)<=endBound).length;
-    out+="<div style='padding:14px 0;border-bottom:1px solid var(--brd)'><div style='display:flex;align-items:center;gap:10px;margin-bottom:8px'><span class='ico-c' style='background:"+c.bg+"'>"+c.ico+"</span><span style='font-size:15px'>"+c.n.toLowerCase()+"</span></div>";
-    out+="<div class='row-sb' style='font-size:14px;margin-bottom:4px'><b>"+dtLine+"</b><span style='color:var(--bad);font-weight:600'>"+durTxt+"</span><button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+grp.length+" "+plur(grp.length,"адрес","адреса","адресов")+"</button></div>";
-    if(repCnt>0)out+="<div style='font-size:13px;color:var(--sub);margin-bottom:4px'>"+repCnt+" "+plur(repCnt,"жалоба","жалобы","жалоб")+"</div>";
-    out+="<div style='font-size:14px;line-height:1.4;margin-top:4px'>"+esc(m.reason)+" (<button class='lnk' onclick='openReqCard(\""+esc(req)+"\")'>"+esc(req)+"</button>)</div><div style='font-size:12px;color:var(--sub);margin-top:3px'>"+esc(m.org)+"</div></div>";
-  });
-  return out;
-};
-
-const _origRenderHouse3hRule=renderHouse;
-renderHouse=function(id){
-  let hObj=houses.find(x=>x.id===id)||houses[0];if(!hObj)return;
-  if(houseSubTab!=="off"){_origRenderHouse3hRule(id);return;}
-  let todayStr=vlDayKey(vlNow());
-  let closedToday=outages.filter(o=>o.house_id===hObj.id&&o.status==="closed"&&vlDayKey(o.started_at)===todayStr);
-  if(!closedToday.length){_origRenderHouse3hRule(id);return;}
-
-  // Временно скрываем из отображения на карточке дома только те жалобы, которые были поданы < 3 часов до закрытой заявки
-  let origReports=reports;
-  reports=origReports.filter(r=>{
-    if(r.house_id!==hObj.id||String(r.details||"").startsWith("CMT|"))return true;
-    let rTs=Number(r.created_at||0);
-    let absorbed=closedToday.some(o=>o.kind===r.kind&&rTs>=(Number(o.started_at||0)-3*3600000)&&rTs<=(Number(o.end_at||vlNow())+600000));
-    return !absorbed;
-  });
-  try{_origRenderHouse3hRule(id);}finally{reports=origReports;}
-};
-// === ГАРАНТИРОВАННОЕ СОЗДАНИЕ ДОМА И ЕГО КАРТОЧКИ (В ПАНЕЛИ, В НОВОЙ ЗАЯВКЕ И В «➕ ДОМА») ===
-async function ensureHouseInDb(rawAddr,rawDist){
-  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
-  if(!a)return null;
-  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
-  if(ex)return ex;
-
-  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60,is_custom:true};
-  let res=await sb("vl_houses","POST",hObj);
-  if(Array.isArray(res)&&res[0])hObj=res[0];
-  houses.push(hObj);
-  return hObj;
+function readNewsFile(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => { $('nImgUrl').value = r.result; toast('🖼️ Фото прикреплено'); };
+  r.readAsDataURL(f);
 }
 
-addHouseOnly=async function(){
-  let raw=($("newHA")?.value||"").trim(),d=$("newHD")?.value||"Ленинский район";
-  if(!raw)return toast("Введите адрес нового дома!");
-  let list=expandCommaAddrs(raw,d);
-  let added=0;
-  for(let it of list){
-    let had=houses.some(x=>String(x.addr||"").trim().toLowerCase()===it.addr.toLowerCase());
-    let hObj=await ensureHouseInDb(it.addr,it.dist);
-    if(hObj&&!had)added++;
-  }
-  $("newHA").value="";
-  toast(added?("✅ Добавлено домов: "+added+" (карточки созданы!)"):"ℹ️ Эти дома уже есть в базе!");
-  renderDev();
-};
-
-createOutage=async function(){
-  let a=($("devAddr")?.value||"").trim()||($("devSelH")?.value||"").trim(),d=$("devDist")?.value||"Ленинский район";
-  let list=devMultiAddrs.slice();
-  if(a){
-    expandCommaAddrs(a,d).forEach(it=>{
-      if(!list.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))list.push(it);
-    });
-  }
-  if(!list.length)return toast("Выберите или впишите адрес!");
-
-  let md=$("devMode").value,k=$("devKind").value,org=$("devOrg").value;
-  let rsn=$("devReason").value.trim()||REASONS[k][0];
-  let stAt=readDateSel("st",$("stT").value),enAt=$("devUnk").checked?0:readDateSel("en",$("enT").value);
-  let req="№"+(171000+Math.floor(Math.random()*9000));
-
-  for(let i=0;i<list.length;i++){
-    let hObj=await ensureHouseInDb(list[i].addr,list[i].dist);
-    if(!hObj)continue;
-    await sb("vl_outages","POST",{
-      id:"O_"+Date.now()+"_"+i+"_"+Math.floor(Math.random()*999),
-      house_id:hObj.id,addr:hObj.addr,district:hObj.district,
-      kind:k,reason:rsn,org,req_num:req,status:md,started_at:stAt,end_at:enAt,is_mass:list.length>1
-    });
-  }
-  devMultiAddrs=new Array();
-  toast("✅ Заявка "+req+" создана, карточки домов готовы!");
-  await syncAll();renderDev();
-};
-
-saveAddToReq=async function(req){
-  let grp=outages.filter(o=>String(o.req_num)===String(req)&&(o.status==="active"||o.status==="planned"));
-  if(!grp.length)return;
-  let a=($("addReqInp")?.value||"").trim(),d=$("addReqDist")?.value||"Ленинский район";
-  let list=addReqAddrs.slice();
-  if(a){
-    expandCommaAddrs(a,d).forEach(it=>{
-      if(!list.some(x=>x.addr.toLowerCase()===it.addr.toLowerCase()))list.push(it);
-    });
-  }
-  if(!list.length)return toast("Добавьте хотя бы 1 дом!");
-
-  let m=grp[0];
-  for(let i=0;i<list.length;i++){
-    if(grp.some(g=>g.addr.toLowerCase()===list[i].addr.toLowerCase()))continue;
-    let hObj=await ensureHouseInDb(list[i].addr,list[i].dist);
-    if(!hObj)continue;
-    await sb("vl_outages","POST",{
-      id:"O_"+Date.now()+"_"+i+"_"+Math.floor(Math.random()*999),
-      house_id:hObj.id,addr:hObj.addr,district:hObj.district,
-      kind:m.kind,reason:m.reason,org:m.org,req_num:req,status:m.status,started_at:m.started_at,end_at:m.end_at,is_mass:true
-    });
-  }
-  addReqAddrs=new Array();closeMod();toast("✅ Дома добавлены в "+req+" и созданы в базе!");
-  await syncAll();renderDev();
-};
-// === ЧИСТОЕ СОХРАНЕНИЕ ДОМОВ В SUPABASE + ТОЧНЫЙ ВЫВОД ПРИЧИНЫ ОШИБКИ ===
-ensureHouseInDb=async function(rawAddr,rawDist){
-  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
-  if(!a)return null;
-  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
-  if(ex)return ex;
-
-  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60};
-  try{
-    let r=await fetch(SB_URL+"/rest/v1/vl_houses",{
-      method:"POST",
-      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=representation"},
-      body:JSON.stringify(hObj)
-    });
-    if(!r.ok){
-      let errTxt=await r.text();
-      toast("❌ Ошибка "+r.status+": "+errTxt.slice(0,80));
-      return null;
-    }
-    let data=await r.json();
-    let saved=(Array.isArray(data)&&data[0])?data[0]:hObj;
-    houses.push(saved);
-    return saved;
-  }catch(e){
-    toast("❌ Сбой сети: "+e.message);
-    return null;
-  }
-};
-// === ПРЯМАЯ ЗАПИСЬ 1 ИЛИ НЕСКОЛЬКИХ ДОМОВ ЧЕРЕЗ ЗАПЯТУЮ В ОБЛАКО SUPABASE ===
-ensureHouseInDb=async function(rawAddr,rawDist){
-  let a=String(rawAddr||"").trim(),d=String(rawDist||"Ленинский район").trim()||"Ленинский район";
-  if(!a)return null;
-  let ex=houses.find(x=>String(x.addr||"").trim().toLowerCase()===a.toLowerCase());
-  if(ex)return ex;
-
-  let hObj={id:"HC_"+Date.now()+"_"+Math.floor(Math.random()*99999),addr:a,district:d,subs:60};
-  try{
-    let r=await fetch(SB_URL+"/rest/v1/vl_houses",{
-      method:"POST",
-      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json","Prefer":"return=representation"},
-      body:JSON.stringify(hObj)
-    });
-    if(!r.ok){
-      let errTxt=await r.text();
-      alert("Ошибка базы Supabase ("+r.status+"): "+errTxt);
-      return null;
-    }
-    let data=await r.json();
-    let saved=(Array.isArray(data)&&data[0])?data[0]:hObj;
-    houses.push(saved);
-    return saved;
-  }catch(e){
-    alert("Ошибка сети: "+e.message);
-    return null;
-  }
-};
-
-addHouseOnly=async function(){
-  let raw=($("newHA")?.value||"").trim(),d=$("newHD")?.value||"Ленинский район";
-  if(!raw)return toast("Введите адрес (можно несколько через запятую)!");
-  let list=expandCommaAddrs(raw,d);
-  let added=0;
-  for(let it of list){
-    let hObj=await ensureHouseInDb(it.addr,it.dist);
-    if(hObj)added++;
-  }
-  if(added>0){
-    $("newHA").value="";
-    toast("✅ Сохранено в облако: "+added+" дом.");
-    await syncAll();
-    renderDev();
-  }
-};
-// === ЗАГРУЗКА ВСЕХ ТВОИХ ДОБАВЛЕННЫХ ДОМОВ (HC_*) ОТДЕЛЬНЫМ ЗАПРОСОМ БЕЗ ОБРЕЗКИ ЛИМИТОМ SUPABASE ===
-const _origSyncAllHousesFix=syncAll;
-syncAll=async function(){
-  await _origSyncAllHousesFix();
-  let customHs=await sb("vl_houses?id=like.HC_*&order=id.desc&limit=1000");
-  if(Array.isArray(customHs)&&customHs.length){
-    let seen=new Set(houses.map(x=>String(x.addr||"").trim().toLowerCase()));
-    customHs.forEach(x=>{
-      let k=String(x.addr||"").trim().toLowerCase();
-      if(k&&!seen.has(k)){seen.add(k);houses.push(x);}
-    });
-  }
-};
-// === АВТО-ЗАКРЫТИЕ ЗАЯВОК БЕЗ УК (МАССОВЫХ И С ПРОЧЕРКОМ «—») В 00:00 ПО ВЛАДИВОСТОКУ ===
-function vlMidnightAfter(ts){
-  let d=new Date(Number(ts||vlNow())+10*3600000);
-  d.setUTCHours(24,0,0,0);
-  return d.getTime()-10*3600000;
+async function publishNews(){
+  const title=($('nTitle').value||'').trim(), text=($('nText').value||'').trim(), img=($('nImgUrl').value||'').trim();
+  if(!title || !text) return toast('Введите заголовок и текст новости');
+  cfg.news = Array.of({id:'N_'+Date.now(), title, text, img, author:'@Developer • ЦУП', created_at:Date.now()}).concat(cfg.news||Array.of()).slice(0,40);
+  await saveCfg(); toast('📢 Новость опубликована!'); goHome();
 }
 
-const _origRunAutoMidnight=runAutomation;
-runAutomation=async function(){
-  await _origRunAutoMidnight();
-  let now=vlNow(),changed=false;
-  for(let o of outages){
-    if(o.status==="active"){
-      let orgStr=String(o.org||"").trim();
-      let noOrg=(!orgStr||orgStr==="—"||orgStr==="-"||String(o.reason||"").startsWith("Массовое отключение"));
-      if(noOrg){
-        let midTs=vlMidnightAfter(o.started_at);
-        if(now>=midTs){
-          await sb("vl_outages?id=eq."+encodeURIComponent(o.id),"PATCH",{status:"closed",end_at:midTs});
-          o.status="closed";o.end_at=midTs;changed=true;
-        }
-      }
-    }
-  }
-  if(changed)repaint();
-};
-// === УПРАВЛЕНИЕ РЕАЛЬНЫМ ПАРСЕРОМ VL.RU В ДИСПЕТЧЕРСКОЙ И ЗАГРУЗКА ДОМОВ HC_REAL_* ===
-const _origSyncAllReal=syncAll;
-syncAll=async function(){
-  await _origSyncAllReal();
-  let realHs=await sb("vl_houses?id=like.HC_REAL_*&order=id.desc&limit=1000");
-  if(Array.isArray(realHs)&&realHs.length){
-    let seen=new Set(houses.map(x=>String(x.addr||"").trim().toLowerCase()));
-    realHs.forEach(x=>{
-      let k=String(x.addr||"").trim().toLowerCase();
-      if(k&&!seen.has(k)){seen.add(k);houses.push(x);}
-    });
-  }
-};
-
-async function clearRealOutages(){
-  await sb("vl_outages?id=like.O_REAL_*","DELETE");
-  toast("🧹 Реальные заявки VL.RU очищены!");
-  await syncAll();renderDev();
+async function delNews(id){ cfg.news = (cfg.news||Array.of()).filter(x=>x.id!==id); await saveCfg(); paint(); }
+async function linkNeighbor(){
+  const a=($('nb1').value||'').trim(), b=($('nb2').value||'').trim(); if(!a||!b) return;
+  cfg.neighbors = cfg.neighbors || {};
+  cfg.neighbors[a] = Array.from(new Set((cfg.neighbors[a]||Array.of()).concat(b)));
+  cfg.neighbors[b] = Array.from(new Set((cfg.neighbors[b]||Array.of()).concat(a)));
+  await saveCfg(); toast('🔗 Соседние дома привязаны');
+}
+async function addCustomOrg(){
+  const v=($('newOrg').value||'').trim(); if(!v) return;
+  cfg.customOrgs = Array.from(new Set((cfg.customOrgs||Array.of()).concat(v)));
+  await saveCfg(); toast('✅ УК добавлена'); paintDev();
 }
 
-const _origRenderDevReal=renderDev;
-renderDev=function(){
-  _origRenderDevReal();
-  let firstBox=$("mainView").querySelector(".box");
-  if(firstBox&&!$("realSyncBox")){
-    let isOn=(cfg.realSyncOn!==false);
-    let rBox=document.createElement("div");rBox.id="realSyncBox";rBox.className="box";
-    rBox.innerHTML="<div class='row-sb' style='margin-bottom:6px'><div><b>🌐 Реальный парсер VL.RU</b><div style='font-size:12px;color:var(--sub)'>"+(isOn?"Включён (сбор каждые 10 мин.)":"Выключен")+"</div></div><button class='btn' style='width:auto;padding:7px 11px;font-size:12px;background:"+(isOn?"#2e7d32":"#6c757d")+"' onclick='cfg.realSyncOn=(cfg.realSyncOn===false);saveCfg().then(renderDev)'>"+(isOn?"✅ ВКЛ":"⏸️ ВЫКЛ")+"</button></div><button class='btn btn-g' style='padding:7px;font-size:12px' onclick='clearRealOutages()'>🧹 Удалить реальные заявки (O_REAL_)</button>";
-    firstBox.parentNode.insertBefore(rBox,firstBox.nextSibling);
-  }
-};
+function paint(){
+  syncAuthBtn();
+  if (view === 'house') return paintHouse();
+  if (view === 'list') return paintList();
+  if (view === 'req') return paintReq();
+  if (view === 'dev') return paintDev();
+  paintHome();
+}
 
+syncCloud();
+setInterval(()=>syncCloud(false), 20000);
 </script>
 </body>
 </html>
-<script>
-(function(){
-  const SB_U = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
-  const SB_K = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
-  const origFetch = window.fetch.bind(window);
-  let memHouses = null, lastLoad = 0, archiveClosed = [];
-
-  try {
-    const c = JSON.parse(localStorage.getItem('vl_all_houses_v1') || 'null');
-    if (Array.isArray(c) && c.length > 0) memHouses = c;
-  } catch(e) {}
-
-  async function fetchEveryHouse(){
-    const now = Date.now();
-    if (memHouses && (now - lastLoad) < 10000) return memHouses;
-    let all = [];
-    for (let off = 0; off < 6000; off += 1000) {
-      const r = await origFetch(SB_U + '/rest/v1/vl_houses?id=neq.CFG_MAIN&select=*', {
-        headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
-      });
-      if (!r.ok) break;
-      const part = await r.json();
-      if (!Array.isArray(part) || !part.length) break;
-      all = all.concat(part);
-      if (part.length < 1000) break;
-    }
-    if (all.length > 0) {
-      memHouses = all; lastLoad = now;
-      try { localStorage.setItem('vl_all_houses_v1', JSON.stringify(all)); } catch(e) {}
-    }
-    return memHouses || [];
-  }
-
-  function mergeArchive(){
-    if (!archiveClosed.length || typeof outages === 'undefined') return;
-    const map = new Map();
-    outages.forEach(o => { if (o && o.id) map.set(o.id, o); });
-    archiveClosed.forEach(o => { if (o && o.id && !map.has(o.id)) map.set(o.id, o); });
-    outages.length = 0;
-    map.forEach(v => outages.push(v));
-  }
-
-  async function loadArchive(){
-    let all = [];
-    for (let off = 0; off < 3000; off += 1000) {
-      const r = await origFetch(SB_U + '/rest/v1/vl_outages?status=eq.closed&order=started_at.desc', {
-        headers: {'apikey': SB_K, 'Authorization': 'Bearer ' + SB_K, 'Range': off + '-' + (off + 999)}
-      });
-      if (!r.ok) break;
-      const part = await r.json();
-      if (!Array.isArray(part) || !part.length) break;
-      all = all.concat(part);
-      if (part.length < 1000) break;
-    }
-    if (all.length > 0) {
-      archiveClosed = all;
-      mergeArchive();
-      if (typeof curView !== 'undefined' && curView !== 'dev' && typeof repaint === 'function') repaint();
-    }
-  }
-
-  window.fetch = async function(input, init){
-    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const method = (init && init.method ? init.method : 'GET').toUpperCase();
-    const hasRange = init && init.headers && (init.headers.Range || init.headers.range);
-
-    if (method === 'GET' && !hasRange && url.includes('/rest/v1/vl_houses') && url.includes('id=neq.CFG_MAIN')) {
-      const full = await fetchEveryHouse();
-      if (full.length > 0) return new Response(JSON.stringify(full), {status: 200, headers: {'Content-Type': 'application/json'}});
-    }
-    if (method !== 'GET' && url.includes('/rest/v1/vl_houses')) { memHouses = null; lastLoad = 0; }
-    return origFetch(input, init);
-  };
-
-  const _prevSync = window.syncAll;
-  window.syncAll = async function(){
-    if (typeof _prevSync === 'function') await _prevSync();
-    mergeArchive();
-  };
-
-  loadArchive();
-  setInterval(loadArchive, 30000);
-})();
-</script>
-<script>
-(function(){
-  let lockedAddr = sessionStorage.getItem('vl_locked_addr') || '';
-  let guardActive = false;
-
-  function setLockedAddr(addr){
-    const clean = String(addr || '').trim();
-    if (!clean || clean === 'Выберите адрес' || clean.includes('...')) return;
-    lockedAddr = clean;
-    try { sessionStorage.setItem('vl_locked_addr', clean); } catch(e){}
-  }
-
-  // Перехватываем клики по любому адресу в списке, поиске или шапке
-  document.addEventListener('click', function(e){
-    const el = e.target && e.target.closest('button, a, div, span, li');
-    if (!el) return;
-    const oc = el.getAttribute('onclick') || '';
-    if (oc.includes('openHouse') || oc.includes('selectAddr') || oc.includes('openAddr') || oc.includes('showHouse')) {
-      const m = oc.match(/['"]([^'"]+(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)[^'"]*)['"]/i);
-      if (m && m[1]) setLockedAddr(m[1]);
-      else {
-        const tx = (el.textContent || '').trim();
-        if (/(?:ул\.|пр-кт|пер\.|б-р|ш\.|о\.|пос\.)\s*\d/i.test(tx) && tx.length < 70) setLockedAddr(tx);
-      }
-    }
-  }, true);
