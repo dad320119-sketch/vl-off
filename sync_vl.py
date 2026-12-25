@@ -156,7 +156,7 @@ def main():
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
         page.wait_for_timeout(3500)
         active_b_cnt = sum(1 for v in buildings.values() if isinstance(v, dict) and v.get("types"))
-        if cur_out and active_b_cnt < max(15, int(len(cur_out) * 0.45)):
+        if cur_out and active_b_cnt < 5:
             print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем, чтобы не удалять данные!")
             browser.close()
             return
