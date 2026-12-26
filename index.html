@@ -2128,7 +2128,22 @@ render = function() {
 };
 
 render();
+ST.sumView = ST.sumView || "addr";
+ST.sumKind = ST.sumKind || "all";
+ST.sumOrg = ST.sumOrg || "all";
+ST.sumSort = ST.sumSort || "fresh";
 
+const _fixPaintListSafe = paintList;
+paintList = function() {
+  if (!ST.sumView) ST.sumView = "addr";
+  if (!ST.sumKind) ST.sumKind = "all";
+  if (!ST.sumOrg) ST.sumOrg = "all";
+  if (!ST.sumSort) ST.sumSort = "fresh";
+  return _fixPaintListSafe();
+};
+
+render();
+  
 </script>
 </body>
 </html>
