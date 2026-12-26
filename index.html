@@ -1976,3 +1976,109 @@ paintHome = function(){
   _origPaintNoFlicker();
 };
 </script>
+<script>
+// 1. Обновление при старте, по кнопке 🔄 или раз в 2 минуты (120 000 мс) + Снежинки поверх экрана
+window._lastSyncTs = 0;
+const _guardedSync2m = syncCloud;
+syncCloud = async function(man=false){
+  if (!man && Date.now() - window._lastSyncTs < 120000) return;
+  window._lastSyncTs = Date.now();
+  await _guardedSync2m(man);
+};
+
+(function startVlSnow(){
+  if ($('vlSnow')) return;
+  const box = document.createElement('div');
+  box.id = 'vlSnow';
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2500;overflow:hidden';
+  const st = document.createElement('style');
+  st.textContent = '@keyframes vlFall{0%{transform:translateY(-10vh) translateX(0)}100%{transform:translateY(105vh) translateX(22px)}}.vl-flk{position:absolute;top:-20px;color:#fff;opacity:.55;animation:vlFall linear infinite}';
+  document.head.appendChild(st);
+  for (let i = 0; i < 28; i++) {
+    const f = document.createElement('span');
+    f.className = 'vl-flk';
+    f.textContent = i % 3 === 0 ? '❄' : '•';
+    f.style.left = (Math.random() * 100) + 'vw';
+    f.style.fontSize = (9 + Math.random() * 9) + 'px';
+    f.style.animationDuration = (7 + Math.random() * 8) + 's';
+    f.style.animationDelay = (-Math.random() * 10) + 's';
+    box.appendChild(f);
+  }
+  document.body.appendChild(box);
+})();
+
+// 2. Надёжное сохранение Общей информации дома (УК, стены, этажи, год и т.д.) через таблицу vl_news
+window._houseMetaMap = window._houseMetaMap || {};
+const _origSyncMeta = syncNewsAndBots;
+syncNewsAndBots = async function(){
+  const rows = await sb('vl_news?select=*&author=eq.HOUSE_META&limit=500');
+  if (Array.isArray(rows)) {
+    rows.forEach(r => { try { window._houseMetaMap[r.title] = JSON.parse(r.text || '{}'); } catch(e){} });
+  }
+  await _origSyncMeta();
+};
+
+const _origPaintHouseMeta = paintHouse;
+paintHouse = function(){
+  const h = houses.find(x => x.addr === curHouse);
+  if (h && window._houseMetaMap[curHouse]) Object.assign(h, window._houseMetaMap[curHouse]);
+  _origPaintHouseMeta();
+};
+
+if (typeof saveHouseMeta === 'function') {
+  const _origSaveMeta = saveHouseMeta;
+  saveHouseMeta = async function(addr){
+    await _origSaveMeta(addr);
+    const h = houses.find(x => x.addr === addr); if (!h) return;
+    window._houseMetaMap[addr] = {zip:h.zip, year:h.year, walls:h.walls, floors:h.floors, entrances:h.entrances, area:h.area, area_res:h.area_res, uk:h.uk, heat_type:h.heat_type, hot_type:h.hot_type, cold_type:h.cold_type};
+    const id = 'HMETA_' + encodeURIComponent(addr).slice(0, 60);
+    await fetch(SB_URL + '/rest/v1/vl_news?id=eq.' + encodeURIComponent(id), {method:'DELETE', headers:H_SB});
+    await fetch(SB_URL + '/rest/v1/vl_news', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of({id, title:addr, text:JSON.stringify(window._houseMetaMap[addr]), img:'', author:'HOUSE_META', is_manual:false, created_at:Date.now()}))});
+    toast('✅ Паспорт дома сохранён в облако навсегда!');
+  };
+}
+
+// 3. Расширенный профиль: смена @ника + история своих комментариев и жалоб с текстом
+const _origOpenAuthProf = openAuth;
+openAuth = function(){
+  if (!curUser) return _origOpenAuthProf();
+  const uLow = curUser.username.toLowerCase();
+  const myComms = reports.filter(r => r.status === 'comment' && String(r.user_name||'').toLowerCase() === uLow);
+  const myReps = reports.filter(r => r.status !== 'comment' && r.status !== 'news_post' && String(r.user_name||'').toLowerCase() === uLow);
+
+  const commHtml = myComms.slice(0, 15).map(c =>
+    '<div style="padding:6px 0;border-bottom:1px solid var(--brd);font-size:12px">' +
+      '<button class="lnk" onclick="closeModal();openHouse(\''+esc(c.addr)+'\')"><b>'+esc(c.addr)+'</b></button> <span style="color:var(--mut)">('+fmtDate(c.created_at)+')</span>' +
+      '<div style="margin-top:2px">'+esc(c.comment)+'</div></div>'
+  ).join('') || '<div style="font-size:12px;color:var(--mut)">Вы ещё не оставляли комментариев</div>';
+
+  const repHtml = myReps.slice(0, 15).map(r =>
+    '<div style="padding:6px 0;border-bottom:1px solid var(--brd);font-size:12px">' +
+      '<button class="lnk" onclick="closeModal();openHouse(\''+esc(r.addr)+'\')"><b>'+esc(r.addr)+'</b></button> • <span>'+(KM[r.kind]?.n||r.kind)+'</span> <span style="color:var(--mut)">('+fmtDate(r.created_at)+')</span>' +
+      '<div style="margin-top:2px;color:var(--mut)">'+esc(r.comment)+'</div></div>'
+  ).join('') || '<div style="font-size:12px;color:var(--mut)">Вы ещё не отправляли жалоб</div>';
+
+  openModal('👤 Аккаунт TAY•ОТКЛЮЧЕНИЯ',
+    '<div class="card" style="margin:0"><b>'+esc(curUser.username)+'</b><div style="font-size:12px;color:var(--mut);margin-bottom:8px">'+(isAdmin()?'Диспетчер ЦУП':'Житель Владивостока')+'</div>' +
+      (!isAdmin() ? '<div style="display:flex;gap:6px"><input id="newNickInp" placeholder="Новый @ник"><button class="btn b-blue" style="width:auto" onclick="changeVlNick()">Сменить</button></div>' : '') +
+    '</div>' +
+    '<div class="card" style="margin:0"><b style="font-size:13px">💬 Мои комментарии ('+myComms.length+')</b><div style="max-height:130px;overflow-y:auto;margin-top:4px">'+commHtml+'</div></div>' +
+    '<div class="card" style="margin:0"><b style="font-size:13px">📢 Мои жалобы ('+myReps.length+')</b><div style="max-height:130px;overflow-y:auto;margin-top:4px">'+repHtml+'</div></div>' +
+    '<button class="btn b-gold" onclick="logoutUser()">🚪 Выйти</button>'
+  );
+};
+
+async function changeVlNick(){
+  let raw = ($('newNickInp')?.value||'').trim().replace(/^@+/,'').replace(/[^a-zA-Z0-9_а-яА-ЯёЁ-]/g,'');
+  if (raw.length < 3 || raw.toLowerCase() === 'developer') return toast('Введите корректный @ник (от 3 символов)');
+  const nextNick = '@' + raw, nextId = 'U_' + raw.toLowerCase();
+  const chk = await sb('vl_houses?id=eq.' + encodeURIComponent(nextId));
+  if (Array.isArray(chk) && chk.length) return toast('⚠️ Этот @ник уже занят');
+  const oldId = curUser.id;
+  curUser.id = nextId; curUser.username = nextNick;
+  localStorage.setItem('vl_user', JSON.stringify(curUser));
+  await fetch(SB_URL + '/rest/v1/vl_houses', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of({id:nextId, addr:nextNick, district:JSON.stringify({pass:curUser.pass||'1234', role:'user'})}))});
+  if (oldId && oldId !== nextId) await fetch(SB_URL + '/rest/v1/vl_houses?id=eq.' + encodeURIComponent(oldId), {method:'DELETE', headers:H_SB});
+  syncAuthBtn(); toast('✅ Ник изменён на ' + nextNick); openAuth();
+}
+</script>
