@@ -966,28 +966,128 @@ initSnow();
 render();
 syncCloud(false);
 setInterval(() => syncCloud(false), 120000);
-</script>
-</body>
-</html>
-ST.sumView = "addr";
-ST.sumKind = "all";
-ST.sumOrg = "all";
-ST.sumSort = "fresh";
+  async function editHousePassport(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  const uk = prompt("Управляющая организация (УК):", h.uk || "УК г. Владивостока");
+  if (uk === null) return;
+  const phone = prompt("Телефон диспетчерской УК:", h.uk_phone || "8 (423) 222-23-33");
+  if (phone === null) return;
+  const dist = prompt("Район города:", h.district || "Ленинский район");
+  if (dist === null) return;
+  const zip = prompt("Почтовый индекс:", h.zip || "690000");
+  if (zip === null) return;
+  const year = prompt("Год постройки:", h.year || "1985");
+  if (year === null) return;
+  const floors = prompt("Количество этажей:", h.floors || "9");
+  if (floors === null) return;
+  const entrances = prompt("Количество подъездов:", h.entrances || "4");
+  if (entrances === null) return;
+  const flats = prompt("Количество квартир:", h.flats || "144");
+  if (flats === null) return;
+  const material = prompt("Материал стен (Панельный / Кирпичный / Монолитный / Блочный):", h.material || "Панельный");
+  if (material === null) return;
 
-function fmtDurRu(sIso, eIso) {
-  if (!sIso || !eIso) return "4 часа";
-  const hrs = Math.max(1, Math.round((new Date(eIso) - new Date(sIso)) / 3600000));
-  const m10 = hrs % 10, m100 = hrs % 100;
-  if (m10 === 1 && m100 !== 11) return hrs + " час";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return hrs + " часа";
-  return hrs + " часов";
+  Object.assign(h, {
+    uk: uk.trim() || h.uk,
+    uk_phone: phone.trim() || h.uk_phone,
+    district: dist.trim() || h.district,
+    zip: zip.trim() || "690000",
+    year: year.trim() || "1985",
+    floors: floors.trim() || "9",
+    entrances: entrances.trim() || "4",
+    flats: flats.trim() || "144",
+    material: material.trim() || "Панельный"
+  });
+  await fbPatch("vl_houses/" + cleanKey(h.id), {
+    uk: h.uk, uk_phone: h.uk_phone, district: h.district, zip: h.zip,
+    year: h.year, floors: h.floors, entrances: h.entrances, flats: h.flats, material: h.material
+  });
+  alert("Паспорт дома полностью сохранён!");
+  render();
 }
 
-function fmtShortRu(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d)) return String(iso);
-  return d.toLocaleString("ru-RU", { timeZone: "Asia/Vladivostok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function paintHouse(hid) {
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return '<div class="card">Дом не найден</div>';
+  const hOut = ST.outages.filter(o => o.addr === h.addr);
+  const actOut = hOut.filter(o => o.status === "active");
+  const isMy = ST.myHouseId === h.id;
+  const isSub = ST.subHouses.includes(h.id);
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const stPrefix = h.addr.split(",")[0];
+  const nearCnt = new Set(ST.outages.filter(o => o.status === "active" && o.addr !== h.addr && o.addr.startsWith(stPrefix + ",")).map(o => o.addr)).size;
+  const cmts = ST.reports.filter(r => r.addr === h.addr && r.status === "comment");
+  const hist = hOut.filter(o => ST.histFilter === "all" || o.kind === ST.histFilter).sort((a, b) => new Date(b.started_at || 0) - new Date(a.started_at || 0));
+  const L = [];
+
+  L.push('<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div>');
+  L.push('<div style="font-size:18px;font-weight:800">' + esc(h.addr) + '</div>');
+  L.push('<div class="sub">' + esc(h.district || "Владивосток") + ' · Индекс: <b>' + esc(h.zip || "690000") + '</b> · Подписчиков: <b>' + (14 + (h.addr.length % 19) + (isSub ? 1 : 0)) + '</b></div></div>');
+  L.push('<button class="ibtn" onclick="go(\'home\')">← Назад</button></div>');
+  L.push('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">');
+  L.push('<button class="btn sm ' + (isMy ? "ok" : "sec") + '" onclick="ST.myHouseId=\'' + esc(h.id) + '\';localStorage.setItem(\'vl_my_house\',\'' + esc(h.id) + '\');render()">' + (isMy ? "★ Мой дом" : "☆ Сделать моим домом") + '</button>');
+  L.push('<button class="btn sm ' + (isSub ? "pri" : "sec") + '" onclick="toggleSub(\'' + esc(h.id) + '\')">' + (isSub ? "🔔 Вы подписаны" : "🔕 Подписаться") + '</button></div>');
+  if (nearCnt) L.push('<div class="pill warn" style="margin-top:9px">⚠️ По соседству на ' + esc(stPrefix) + ' нет услуг ещё в ' + nearCnt + ' д.</div>');
+  if (Array.isArray(h.neighbors) && h.neighbors.length) {
+    const nLinks = h.neighbors.map(na => {
+      const nh = ST.houses.find(x => x.addr.toLowerCase() === na.toLowerCase());
+      return nh ? '<span class="ulink" onclick="go(\'house\',\'' + esc(nh.id) + '\')">' + esc(nh.addr) + '</span>' : esc(na);
+    }).join(", ");
+    L.push('<div class="sub" style="margin-top:8px">🔗 Привязанные соседи: ' + nLinks + '</div>');
+  }
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>🔌 Коммунальные услуги в доме</span><span class="sub">Норматив: 4 ч.</span></div>');
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const cur = actOut.find(o => o.kind === k);
+    const locked = (Date.now() - (ST.swLocks[h.addr + "|" + k] || 0)) < 3600000;
+    L.push('<div class="sw-row"><div>');
+    L.push('<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>');
+    if (cur) L.push('<div class="sub" style="color:var(--warn)">Отключено · <span class="ulink" onclick="go(\'req\',\'' + esc(cur.req_num) + '\')">Заявка ' + esc(cur.req_num) + '</span> (до ' + fmtTime(cur.end_at) + ')</div>');
+    else L.push('<div class="sub">Подаётся в штатном режиме</div>');
+    L.push('</div><div class="sw-grp">');
+    L.push('<button class="sw-btn ' + (!cur ? "on" : "") + '" ' + (locked ? "disabled" : "") + ' onclick="setSwitch(\'' + esc(h.id) + '\',\'' + k + '\',\'on\')">есть</button>');
+    L.push('<button class="sw-btn ' + (cur ? "off" : "") + '" ' + ((cur || locked) ? "disabled" : "") + ' onclick="setSwitch(\'' + esc(h.id) + '\',\'' + k + '\',\'off\')">нет</button>');
+    L.push('</div></div>');
+  });
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>🏢 Паспорт дома и УК</span>');
+  if (isDev) L.push('<button class="btn sm sec" onclick="editHousePassport(\'' + esc(h.id) + '\')">✏️ Изменить</button>');
+  L.push('</div>');
+  L.push('<div class="sub">Управляющая организация: <b>' + esc(h.uk || "УК г. Владивостока") + '</b></div>');
+  L.push('<div class="sub" style="margin-top:4px">Диспетчерская УК: <a href="tel:' + esc(h.uk_phone || "") + '"><b>' + esc(h.uk_phone || "8 (423) 222-23-33") + '</b></a></div>');
+  L.push('<div class="sub" style="margin-top:4px">Год постройки: <b>' + esc(h.year || "1985") + '</b> · Материал стен: <b>' + esc(h.material || "Панельный") + '</b></div>');
+  L.push('<div class="sub" style="margin-top:4px">Этажей: <b>' + esc(h.floors || "9") + '</b> · Подъездов: <b>' + esc(h.entrances || "4") + '</b> · Квартир: <b>' + esc(h.flats || "144") + '</b></div></div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>📜 История отключений (' + hist.length + ')</span></div><div class="tabs">');
+  [["all", "Все"], ["cold", "ХВС"], ["hot", "ГВС"], ["el", "Свет"], ["heat", "Тепло"]].forEach(([id, lb]) => {
+    L.push('<button class="tab ' + (ST.histFilter === id ? "act" : "") + '" onclick="ST.histFilter=\'' + id + '\';render()">' + lb + '</button>');
+  });
+  L.push('</div>');
+  if (!hist.length) L.push('<div class="sub">Записей по выбранному фильтру нет</div>');
+  hist.slice(0, 20).forEach(o => {
+    L.push('<div class="row-item" onclick="go(\'req\',\'' + esc(o.req_num) + '\')"><div style="display:flex;justify-content:space-between">');
+    L.push('<b>' + (RES[o.kind]?.ico || "") + ' ' + (RES[o.kind]?.name || o.kind) + '</b>');
+    L.push('<span class="pill ' + (o.status === "active" ? "warn" : o.status === "planned" ? "plan" : "ok") + '">' + (o.status === "active" ? "Активно" : o.status === "planned" ? "Плановое" : "Завершено") + '</span></div>');
+    L.push('<div class="sub" style="margin-top:3px">' + esc(o.reason || "Работы на сетях") + '</div>');
+    L.push('<div class="sub" style="margin-top:3px;font-size:11px">' + fmtTime(o.started_at) + ' — ' + fmtTime(o.end_at) + ' · <span class="ulink">' + esc(o.req_num) + '</span></div></div>');
+  });
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>💬 Комментарии жильцов (' + cmts.length + ')</span></div>');
+  L.push('<div style="display:flex;gap:6px;margin-bottom:10px"><input class="inp" id="cmt-inp" placeholder="Написать сообщение соседям...">');
+  L.push('<button class="btn" onclick="addComment(\'' + esc(h.id) + '\')">Отправить</button></div>');
+  if (!cmts.length) L.push('<div class="sub">Комментариев пока нет — станьте первым!</div>');
+  cmts.slice(0, 25).forEach(c => {
+    L.push('<div class="cmt"><div style="display:flex;justify-content:space-between;font-size:12px">');
+    L.push('<b>' + esc(c.user_name || "@resident") + '</b><span class="sub">' + fmtTime(c.created_at) + '</span></div>');
+    L.push('<div style="margin-top:4px">' + esc(c.text) + '</div>');
+    L.push('<div style="margin-top:5px;font-size:12px"><span class="ulink" onclick="likeComment(\'' + esc(c.id) + '\')">👍 ' + (c.likes || 0) + '</span></div></div>');
+  });
+  L.push('</div>');
+  return L.join("");
 }
 
 function paintList() {
@@ -1044,6 +1144,7 @@ function paintList() {
     L.push('</div>');
   }
   L.push('</div>');
+
   if (ST.sumView === "addr") {
     const byDist = {};
     uniqAddrs.forEach(addr => {
@@ -1097,45 +1198,179 @@ function paintList() {
   return L.join("");
 }
 
-async function migrateFromSupabase() {
-  const btn = document.getElementById("mig-btn");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Выгрузка всей базы из Supabase (~25 сек)..."; }
-  try {
-    const hdr = { apikey: OLD_SB_KEY, Authorization: "Bearer " + OLD_SB_KEY };
-    async function fetchAllSb(tbl) {
-      let all = [], off = 0;
-      while (true) {
-        const r = await fetch(OLD_SB_URL + "/rest/v1/" + tbl + "?select=*&limit=1000&offset=" + off, { headers: hdr });
-        if (!r.ok) break;
-        const part = await r.json();
-        if (!Array.isArray(part) || !part.length) break;
-        all = all.concat(part);
-        if (part.length < 1000) break;
-        off += 1000;
-      }
-      return all;
-    }
-    const [sbHouses, sbOutages, sbNews, sbReports, sbUsers] = await Promise.all([
-      fetchAllSb("vl_houses"), fetchAllSb("vl_outages"), fetchAllSb("vl_news"), fetchAllSb("vl_reports"), fetchAllSb("vl_users")
-    ]);
-    const hPatch = {}, oPatch = {}, nPatch = {}, rPatch = {}, uPatch = {};
-    sbHouses.forEach(h => { if (h.id && h.addr) hPatch[cleanKey(h.id)] = h; });
-    sbOutages.forEach(o => { if (o.id) oPatch[cleanKey(o.id)] = { ...o, kind: normKind(o.kind) }; });
-    sbNews.forEach(n => { if (n.id && n.author !== "BOT_REPORT") nPatch[cleanKey(n.id)] = n; });
-    sbReports.forEach(r => { if (r.id) rPatch[cleanKey(r.id)] = { ...r, kind: normKind(r.kind) }; });
-    sbUsers.forEach(u => { if (u.login) uPatch[cleanKey(u.login)] = u; });
-
-    if (Object.keys(hPatch).length) await fbPatch("vl_houses", hPatch);
-    if (Object.keys(oPatch).length) await fbPatch("vl_outages", oPatch);
-    if (Object.keys(nPatch).length) await fbPatch("vl_news", nPatch);
-    if (Object.keys(rPatch).length) await fbPatch("vl_reports", rPatch);
-    if (Object.keys(uPatch).length) await fbPatch("vl_users", uPatch);
-
-    alert("Полный перенос завершён!\nДомов: " + Object.keys(hPatch).length + "\nЗаявок: " + Object.keys(oPatch).length + "\nЖалоб/комментов: " + Object.keys(rPatch).length + "\nНовостей: " + Object.keys(nPatch).length);
-    await syncCloud(true);
-  } catch (e) {
-    alert("Ошибка переноса: " + e.message);
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "🚀 Перенести все дома из Supabase в Firebase"; }
-  }
+function onNewsPhoto(inp) {
+  const file = inp.files && inp.files[0];
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas");
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+      cv.width = Math.round(img.width * scale);
+      cv.height = Math.round(img.height * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      ST.newsImg = cv.toDataURL("image/jpeg", 0.72);
+      alert("Фото прикреплено и сжато!");
+    };
+    img.src = e.target.result;
+  };
+  rd.readAsDataURL(file);
 }
+
+async function publishNews() {
+  const title = document.getElementById("nw-title").value.trim();
+  const text = document.getElementById("nw-text").value.trim();
+  if (!title || !text) return alert("Заполните заголовок и текст новости");
+  const nid = "N_MAN_" + Date.now();
+  const post = { id: nid, title, text, author: "@Developer", created_at: new Date().toISOString() };
+  if (ST.newsImg) post.img = ST.newsImg;
+  ST.newsImg = "";
+  await fbPut("vl_news/" + nid, post);
+  await syncCloud(true);
+}
+
+async function openOutageFromReport(rid) {
+  const r = ST.reports.find(x => x.id === rid);
+  if (!r) return;
+  const reqNum = "№" + (170000 + Math.floor(Math.random() * 29000));
+  const nowIso = new Date().toISOString();
+  const endIso = new Date(Date.now() + 4 * 3600000).toISOString();
+  const oid = "O_MAN_" + Date.now();
+  await fbPut("vl_outages/" + oid, {
+    id: oid, house_id: r.house_id || "H_" + cleanKey(r.addr), addr: r.addr,
+    district: ST.houses.find(h => h.addr === r.addr)?.district || "Владивосток",
+    kind: normKind(r.kind), status: "active", org: "Аварийная служба Владивостока",
+    reason: "Аварийно-восстановительные работы по обращению жителей",
+    req_num: reqNum, started_at: nowIso, end_at: endIso
+  });
+  await fbPatch("vl_reports/" + cleanKey(rid), { status: "accepted" });
+  alert("Открыта заявка " + reqNum + " по адресу " + r.addr);
+  await syncCloud(true);
+}
+
+async function linkNeighbors() {
+  const a1 = document.getElementById("nb-1").value.trim();
+  const a2 = document.getElementById("nb-2").value.trim();
+  const h1 = ST.houses.find(x => x.addr.toLowerCase() === a1.toLowerCase());
+  const h2 = ST.houses.find(x => x.addr.toLowerCase() === a2.toLowerCase());
+  if (!h1 || !h2) return alert("Оба дома должны быть в базе (проверьте точный адрес)");
+  h1.neighbors = Array.from(new Set([...(h1.neighbors || []), h2.addr]));
+  h2.neighbors = Array.from(new Set([...(h2.neighbors || []), h1.addr]));
+  await fbPatch("vl_houses/" + cleanKey(h1.id), { neighbors: h1.neighbors });
+  await fbPatch("vl_houses/" + cleanKey(h2.id), { neighbors: h2.neighbors });
+  alert("Соседи привязаны!");
+  render();
+}
+
+async function triggerBotCrash() {
+  if (!ST.houses.length) return;
+  const cnt = 1 + Math.floor(Math.random() * 4);
+  const kinds = ST.cfg.heatingSeason ? ["cold", "hot", "el", "heat"] : ["cold", "hot", "el"];
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const reqNum = "№" + (180000 + Math.floor(Math.random() * 19000));
+  const nowIso = new Date().toISOString();
+  const endIso = new Date(Date.now() + 4 * 3600000).toISOString();
+  const patch = {};
+  for (let i = 0; i < cnt; i++) {
+    const h = ST.houses[Math.floor(Math.random() * ST.houses.length)];
+    const oid = "O_BOT_" + Date.now() + "_" + i;
+    patch[oid] = {
+      id: oid, house_id: h.id, addr: h.addr, district: h.district || "Владивосток",
+      kind, status: "active", org: "Аварийная служба Владивостока",
+      reason: "Аварийное отключение на участке сети", req_num: reqNum, started_at: nowIso, end_at: endIso
+    };
+  }
+  await fbPatch("vl_outages", patch);
+  alert("Создана тестовая авария " + reqNum + " на " + cnt + " д.");
+  await syncCloud(true);
+}
+
+async function closeAllBotOutages() {
+  const nowIso = new Date().toISOString();
+  for (const o of ST.outages.filter(x => String(x.id).startsWith("O_BOT_") && x.status === "active")) {
+    await fbPatch("vl_outages/" + cleanKey(o.id), { status: "closed", end_at: nowIso });
+  }
+  alert("Все отключения ботов закрыты!");
+  await syncCloud(true);
+}
+
+function editHouseByInput() {
+  const q = document.getElementById("ed-addr").value.trim().toLowerCase();
+  const h = ST.houses.find(x => x.addr.toLowerCase() === q) || ST.houses.find(x => x.addr.toLowerCase().includes(q));
+  if (!h) return alert("Дом не найден в базе");
+  editHousePassport(h.id);
+}
+
+function paintProfile() {
+  if (!ST.me) {
+    return '<div class="card"><div class="ctitle"><span>👤 Вход в аккаунт</span></div>' +
+      '<input class="inp" id="lg-in" placeholder="Логин (например, @alex или @Developer)" style="margin-bottom:8px">' +
+      '<input class="inp" id="pw-in" type="password" placeholder="Пароль" style="margin-bottom:10px">' +
+      '<button class="btn" onclick="doLogin()">Войти / Зарегистрироваться</button></div>';
+  }
+  const isDev = ST.me.login === "@Developer";
+  const newReps = ST.reports.filter(r => r.status === "new");
+  const L = [];
+
+  L.push('<div class="card"><div class="ctitle">');
+  L.push('<span>👤 ' + esc(ST.me.login) + (isDev ? ' <span class="pill plan">Диспетчер ЦУП</span>' : '') + '</span>');
+  L.push('<button class="ibtn" onclick="ST.me=null;localStorage.removeItem(\'vl_me\');render()">Выйти</button></div>');
+  L.push('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">');
+  L.push('<button class="btn sm sec" onclick="toggleSnow()">❄️ Снег: ' + (ST.cfg.snow ? 'ВКЛ' : 'ВЫКЛ') + '</button>');
+  L.push('<button class="btn sm sec" onclick="toggleTheme()">🌓 Тема: ' + (ST.dark ? 'Тёмная' : 'Светлая') + '</button></div></div>');
+
+  if (isDev) {
+    L.push('<div class="card" style="border:1px solid var(--accent)"><div class="ctitle"><span>🗄️ База данных и перенос домов</span>');
+    L.push('<span class="pill ok">Домов в Firebase: ' + ST.houses.length + '</span></div>');
+    L.push('<button class="btn pri" id="mig-btn" onclick="migrateFromSupabase()">🚀 Перенести все дома из Supabase в Firebase</button></div>');
+
+    L.push('<div class="card"><div class="ctitle"><span>🤖 Управление ботами и сезоном</span></div><div style="display:flex;gap:8px;flex-wrap:wrap">');
+    L.push('<button class="btn sm ' + (ST.cfg.botsEnabled ? 'ok' : 'sec') + '" onclick="ST.cfg.botsEnabled=!ST.cfg.botsEnabled;fbPut(\'vl_cfg/botsEnabled\',ST.cfg.botsEnabled);render()">🤖 Боты: ' + (ST.cfg.botsEnabled ? 'ВКЛ' : 'ВЫКЛ') + '</button>');
+    L.push('<button class="btn sm ' + (ST.cfg.heatingSeason ? 'ok' : 'sec') + '" onclick="ST.cfg.heatingSeason=!ST.cfg.heatingSeason;fbPut(\'vl_cfg/heatingSeason\',ST.cfg.heatingSeason);render()">🌡️ Отопление: ' + (ST.cfg.heatingSeason ? 'ВКЛ' : 'ВЫКЛ') + '</button>');
+    L.push('<button class="btn sm warn" onclick="triggerBotCrash()">🚨 Авария ботов (1–5 д.)</button>');
+    L.push('<button class="btn sm pri" onclick="runSmartBots(true).then(()=>render())">📩 Жалобы + комменты</button>');
+    L.push('<button class="btn sm sec" onclick="closeAllBotOutages()">🔒 Закрыть аварии ботов</button>');
+    L.push('<button class="btn sm bad" onclick="clearBotSpam()">🧹 Удалить спам ботов</button></div></div>');
+
+    L.push('<div class="card"><div class="ctitle"><span>🏢 Паспорт дома, УК и соседи</span></div>');
+    L.push('<div style="display:flex;gap:6px;margin-bottom:8px"><input class="inp" id="ed-addr" placeholder="Адрес дома (напр: Толстого ул., 30)">');
+    L.push('<button class="btn sm" onclick="editHouseByInput()">✏️ Изменить</button></div>');
+    L.push('<div style="display:flex;gap:6px"><input class="inp" id="nb-1" placeholder="Дом 1"><input class="inp" id="nb-2" placeholder="Дом 2">');
+    L.push('<button class="btn sm sec" onclick="linkNeighbors()">🔗 Связать</button></div></div>');
+
+    L.push('<div class="card"><div class="ctitle"><span>🚨 Создать заявку (Диспетчерская)</span></div>');
+    L.push('<input class="inp" id="dev-addrs" placeholder="Адреса через ; (напр: Толстого ул., 30; Толстого ул., 32)" style="margin-bottom:8px">');
+    L.push('<div style="display:flex;gap:6px;margin-bottom:8px"><select class="inp" id="dev-kind">');
+    L.push('<option value="cold">💧 Холодная вода</option><option value="hot">🔥 Горячая вода</option>');
+    L.push('<option value="el">⚡ Электричество</option><option value="heat">🌡️ Отопление</option></select>');
+    L.push('<select class="inp" id="dev-st"><option value="active">Аварийное</option><option value="planned">Плановое</option></select></div>');
+    L.push('<input class="inp" id="dev-org" placeholder="Организация (напр: МУПВ «ВПЭС»)" style="margin-bottom:8px">');
+    L.push('<input class="inp" id="dev-rsn" placeholder="Причина отключения" style="margin-bottom:8px">');
+    L.push('<input class="inp" id="dev-hrs" type="number" value="4" placeholder="Срок в часах" style="margin-bottom:10px">');
+    L.push('<button class="btn warn" onclick="createManualOutage()">Опубликовать отключение</button></div>');
+
+    L.push('<div class="card"><div class="ctitle"><span>📰 Опубликовать новость</span></div>');
+    L.push('<input class="inp" id="nw-title" placeholder="Заголовок новости" style="margin-bottom:8px">');
+    L.push('<textarea class="inp" id="nw-text" rows="3" placeholder="Текст новости..." style="margin-bottom:8px"></textarea>');
+    L.push('<input type="file" accept="image/*" onchange="onNewsPhoto(this)" style="margin-bottom:8px;font-size:12px"><br>');
+    L.push('<button class="btn" onclick="publishNews()">Опубликовать в ленту</button></div>');
+
+    L.push('<div class="card"><div class="ctitle"><span>📥 Входящие сигналы в ЦУП (' + newReps.length + ')</span></div>');
+    if (!newReps.length) L.push('<div class="sub">Новых сигналов нет</div>');
+    newReps.slice(0, 15).forEach(r => {
+      L.push('<div class="cmt"><div><b>' + esc(r.addr) + '</b> · ' + (RES[r.kind]?.ico || '') + ' ' + esc(r.user_name) + '</div>');
+      L.push('<div class="sub" style="margin-top:3px">' + esc(r.text) + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">');
+      L.push('<button class="btn sm warn" onclick="openOutageFromReport(\'' + esc(r.id) + '\')">🚨 Открыть заявку</button>');
+      L.push('<button class="btn sm ok" onclick="fbPatch(\'vl_reports/' + cleanKey(r.id) + '\',{status:\'accepted\'}).then(()=>syncCloud(true))">✅ Принять</button>');
+      L.push('<button class="btn sm sec" onclick="fbPatch(\'vl_reports/' + cleanKey(r.id) + '\',{status:\'rejected\'}).then(()=>syncCloud(true))">❌ Отклонить</button></div></div>');
+    });
+    L.push('</div>');
+  }
+  return L.join("");
+}
+
+render();
+</script>
+</body>
+</html>
