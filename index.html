@@ -1687,4 +1687,58 @@ paintHome = function(){
 };
 paint();
 </script>
+<script>
+// Зачёркиваем досрочно включённые дома и пишем (завершилась) ТОЛЬКО когда закрыты ВСЕ дома заявки
+paintReq = function(){
+  const items = outages.filter(o => String(o.req_num||o.id) === curReqNum);
+  const first = items[0];
+  if (!first) return goHome();
+  const m = KM[first.kind]||KM.el;
+  const phones = getOrgPhones(first.org);
+  const allClosed = items.every(o => o.status === 'closed');
+  const closedAddrs = new Set(items.filter(o => o.status === 'closed').map(o => o.addr));
+  const activeItem = items.find(o => o.status === 'active' || o.status === 'planned') || first;
+
+  const timeTxt = allClosed
+    ? ('<span style="color:#16a34a;font-weight:700">завершено в ' + fmtDate(first.end_at || Date.now()) + '</span> • ' + durText(first))
+    : ('<span style="color:#dc2626;font-weight:700">' + (Number(activeItem.end_at)>0 ? ('до '+fmtDate(activeItem.end_at)) : 'время окончания неизвестно') + '</span>' + normBadge(activeItem));
+
+  const byDist = {};
+  Array.from(new Set(items.map(o=>o.addr))).forEach(a => {
+    const h = houses.find(x=>x.addr===a);
+    const dist = (h && h.district && !h.district.startsWith('{')) ? h.district : 'Ленинский район';
+    byDist[dist] = byDist[dist] || Array.of();
+    byDist[dist].push(a);
+  });
+
+  const distHtml = Object.keys(byDist).sort((a,b)=>a.localeCompare(b,'ru')).map(dist => {
+    const bySt = {};
+    byDist[dist].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).forEach(a => {
+      const mt = a.match(/^(.+?)\s+(\d+.*)$/);
+      const st = mt ? mt[1] : a, num = mt ? mt[2] : '';
+      bySt[st] = bySt[st] || Array.of();
+      bySt[st].push({full:a, num});
+    });
+    const stRows = Object.keys(bySt).sort((a,b)=>a.localeCompare(b,'ru')).map(st => {
+      const links = bySt[st].map(x => {
+        const isDone = !allClosed && closedAddrs.has(x.full);
+        const stCss = isDone ? ' style="text-decoration:line-through;color:var(--mut);opacity:.75"' : '';
+        return '<button class="lnk"'+stCss+' onclick="openHouse(\''+esc(x.full)+'\')">'+esc(x.num||x.full)+'</button>';
+      }).join(', ');
+      return '<div style="padding:3px 0;font-size:14px;line-height:1.5"><b>'+esc(st)+'</b> '+links+'</div>';
+    }).join('');
+    return '<div style="margin-top:10px"><b style="font-size:16px">'+esc(dist)+' ('+byDist[dist].length+')</b><div style="margin-top:4px">'+stRows+'</div></div>';
+  }).join('');
+
+  $('app').innerHTML =
+    '<div style="margin-bottom:10px"><button class="lnk" onclick="openList(\'now\',\'all\',\'reqs\')">← к отключениям</button></div>' +
+    '<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="k-ico '+m.cls+'">'+m.ico+'</div><h2 style="font-size:19px">Отключение: '+m.n.toLowerCase()+(allClosed?' <span style="color:#16a34a">(завершилась)</span>':'')+'</h2></div>' +
+    '<div style="font-size:13px;margin-bottom:6px"><b>с '+fmtDate(activeItem.started_at)+'</b> • '+timeTxt+'</div>' +
+    '<div style="font-size:14px;margin-bottom:8px">'+esc(activeItem.reason||'Восстановительные работы на сетях')+' ('+esc(curReqNum)+')</div>' +
+    '<div style="font-size:13px;font-weight:700;color:var(--lnk)">'+esc(activeItem.org||'МУПВ «ВПЭС»')+'</div>' +
+    phones.map(ph => '<div style="font-size:13px;margin-top:3px">📞 <a class="lnk-plain" href="tel:'+ph.replace(/[^+\d]/g,'')+'">'+esc(ph)+'</a></div>').join('') +
+    '</div><div class="card"><h3 style="font-size:17px">Адреса ('+new Set(items.map(x=>x.addr)).size+')</h3>'+distHtml+'</div>';
+};
+if (view === 'req') paint();
+</script>
 
