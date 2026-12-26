@@ -1990,6 +1990,51 @@ paintHouse = function(hid) {
   return html;
 };
 render();
+normKind = function(k) {
+  const s = String(k || "").toLowerCase();
+  if (s.includes("cold")) return "cold";
+  if (s.includes("hot")) return "hot";
+  if (s.includes("heat")) return "heat";
+  if (s.includes("el") || s.includes("power")) return "el";
+  return s;
+};
+ST.outages.forEach(o => { o.kind = normKind(o.kind); });
+
+function fmtHousesRu(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return n + " дом";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return n + " дома";
+  return n + " домов";
+}
+
+function getTileColorStyle(n) {
+  if (n >= 400) return "background:rgba(220,38,38,.22);border-color:#dc2626";
+  if (n >= 100) return "background:rgba(234,88,12,.22);border-color:#ea580c";
+  if (n >= 16)  return "background:rgba(163,230,53,.18);border-color:#84cc16";
+  return "";
+}
+
+const _origPaintHome3 = paintHome;
+paintHome = function() {
+  let html = _origPaintHome3();
+  const act = ST.outages.filter(o => o.status === "active");
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const cnt = new Set(act.filter(o => o.kind === k).map(o => o.addr)).size;
+    const st = getTileColorStyle(cnt);
+    html = html.replace(
+      '<div class="res-val">' + cnt + ' <span class="sub">д.</span></div>',
+      '<div class="res-val">' + fmtHousesRu(cnt) + '</div>'
+    );
+    if (st) {
+      html = html.replace(
+        '<div class="res-tile off" onclick="ST.sumKind=\'' + k + '\';go(\'list\',\'now\')">',
+        '<div class="res-tile" style="' + st + '" onclick="ST.sumKind=\'' + k + '\';go(\'list\',\'now\')">'
+      );
+    }
+  });
+  return html;
+};
+render();
 
 </script>
 </body>
