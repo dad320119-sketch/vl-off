@@ -1788,3 +1788,19 @@ syncCloud = async function(man=false){
 loadNewsDb = syncNewsAndBots;
 syncNewsAndBots();
 </script>
+<script>
+const _cleanPaintHome = paintHome;
+paintHome = function(){
+  const rawNews = Array.isArray(cfg.news) ? cfg.news : Array.of();
+  const botItems = rawNews.filter(r => r.author === 'BOT_REPORT');
+  cfg.news = rawNews.filter(r => r.author !== 'BOT_REPORT');
+  botItems.forEach(r => {
+    if (!reports.some(x => x.id === r.id)) {
+      let p = {}; try { p = JSON.parse(r.text || '{}'); } catch(e){}
+      reports.unshift({id:r.id, addr:r.title, kind:p.kind||'el', user_name:p.user||'@alex_vl', comment:p.msg||'Подтверждаю отключение!', status:p.st||'new', created_at:r.created_at});
+    }
+  });
+  _cleanPaintHome();
+};
+paintHome();
+</script>
