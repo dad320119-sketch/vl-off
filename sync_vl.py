@@ -6,13 +6,13 @@ import urllib.request
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 
-FB_URL = "https://firebasedatabase.app"
+FB_URL = "https://" + "playing-57d23-default-rtdb" + ".asia-southeast1.firebasedatabase.app"
 VL_TZ = timezone(timedelta(hours=10))
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "application/json, text/plain, */*",
-    "Referer": "https://www.vl.ru"
+    "Referer": "https://" + "www.vl.ru" + "/off/"
 }
 
 TYPE_MAP = {
@@ -147,8 +147,8 @@ def extract_org_reason(meta, kind, default_reason):
         reason = default_reason
     return (org[:120], reason[:260])
 def fetch_vl_data():
-    url = "https://www.vl.ru"
-    req = urllib.request.Request(url, headers=HEADERS)
+    base = "https://" + "www.vl.ru" + "/off"
+    req = urllib.request.Request(base + "/", headers=HEADERS)
     with urllib.request.urlopen(req, timeout=30) as resp:
         html = resp.read().decode("utf-8", errors="ignore")
 
@@ -159,7 +159,7 @@ def fetch_vl_data():
     if m2:
         return json.loads(m2.group(1))
 
-    api_req = urllib.request.Request("https://www.vl.ru", headers=HEADERS)
+    api_req = urllib.request.Request(base + "/api/v1/houses", headers=HEADERS)
     with urllib.request.urlopen(api_req, timeout=30) as resp:
         return {"api_houses": json.loads(resp.read().decode("utf-8"))}
 
