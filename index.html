@@ -1733,35 +1733,264 @@ if (ST.page === "list") {
   ST.sumOrg = "all";
   render();
 }
-const _origPaintList = paintList;
-paintList = function() {
-  let html = _origPaintList();
-  if (ST.sumView !== "addr") return html;
-  const div = document.createElement("div");
-  div.innerHTML = html;
-  const card = div.firstElementChild;
-  if (!card) return html;
-  const rows = Array.from(card.querySelectorAll("div")).filter(d => d.style.padding === "3px 0px" && d.querySelector("b"));
-  const byStreet = new Map();
-  rows.forEach(r => {
-    const full = r.querySelector("b").textContent.trim();
-    const m = full.match(/^(.+?)\s+(\d+[а-яА-Яa-zA-Z0-9\/\-]*)$/);
-    const st = m ? m[1] : full;
-    const num = m ? m[2] : "";
-    const clickAttr = r.querySelector(".ulink")?.getAttribute("onclick") || "";
-    if (!byStreet.has(st)) byStreet.set(st, { parent: r.parentElement, firstRow: r, items: [] });
-    if (num) byStreet.get(st).items.push({ num, clickAttr });
-    if (r !== byStreet.get(st).firstRow) r.remove();
+function groupByDistrictAndStreet(rows) {
+  const byDist = {};
+  rows.forEach(o => {
+    const addr = String(o.addr || "").trim();
+    if (!addr) return;
+    const h = ST.houses.find(x => x.addr === addr);
+    const dist = (h && h.district) ? h.district : (o.district || "Владивосток");
+    if (!byDist[dist]) byDist[dist] = { count: 0, streets: {} };
+    byDist[dist].count++;
+    let st = addr, num = "";
+    if (addr.includes(",")) {
+      const p = addr.split(",");
+      st = p[0].trim();
+      num = p.slice(1).join(",").trim();
+    } else {
+      const m = addr.match(/^(.+?)\s+(\d+[а-яА-Яa-zA-Z0-9\/\-]*)$/);
+      if (m) { st = m[1].trim(); num = m[2].trim(); }
+    }
+    if (!byDist[dist].streets[st]) byDist[dist].streets[st] = [];
+    byDist[dist].streets[st].push({ num, id: h ? h.id : "", closed: o.status === "closed", oid: o.id, addr });
   });
-  byStreet.forEach((info, st) => {
-    if (!info.items.length) return;
-    info.items.sort((a, b) => a.num.localeCompare(b.num, "ru", { numeric: true }));
-    const links = info.items.map(it => it.clickAttr ? '<span class="ulink" onclick="' + it.clickAttr + '">' + esc(it.num) + '</span>' : esc(it.num)).join(", ");
-    info.firstRow.innerHTML = '<b>' + esc(st) + '</b> ' + links;
+  return byDist;
+}
+
+function renderGroupedAddresses(byDist, allowCloseBtn) {
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const dists = Object.entries(byDist).sort((a, b) => a[0].localeCompare(b[0], "ru"));
+  if (!dists.length) return '<div class="sub">Адресов не найдено</div>';
+  const L = [];
+  dists.forEach(([dist, info]) => {
+    L.push('<div style="margin-top:14px;margin-bottom:6px;font-size:16px;font-weight:800">' + esc(dist) + ' (' + info.count + ')</div>');
+    Object.entries(info.streets).sort((a, b) => a[0].localeCompare(b[0], "ru")).forEach(([st, items]) => {
+      items.sort((a, b) => a.num.localeCompare(b.num, "ru", { numeric: true }));
+      const links = items.map(it => {
+        const label = esc(it.num || it.addr);
+        const core = it.id ? '<span class="ulink" onclick="go(\'house\',\'' + esc(it.id) + '\')">' + label + '</span>' : label;
+        if (it.closed) return '<span style="text-decoration:line-through;opacity:.55" title="Включено раньше">' + core + ' ✓</span>';
+        if (allowCloseBtn && isDev) return core + '<span style="color:var(--warn);cursor:pointer;font-weight:800" title="Включили раньше" onclick="closeOneOutage(\'' + esc(it.oid) + '\')">×</span>';
+        return core;
+      }).join(", ");
+      L.push('<div style="padding:3px 0;font-size:13px;line-height:1.5"><b>' + esc(st) + '</b> ' + links + '</div>');
+    });
   });
-  return div.innerHTML;
+  return L.join("");
+}
+
+function paintList() {
+  const todayStr = ST.selDate || new Date().toISOString().slice(0, 10);
+  let base = [];
+  if (ST.subTab === "planned") base = ST.outages.filter(o => o.status === "planned");
+  else if (ST.subTab === "now") base = ST.outages.filter(o => o.status === "active");
+  else base = ST.outages.filter(o => String(o.started_at || "").startsWith(todayStr) || o.status === "active");
+
+  const orgs = Array.from(new Set(base.map(o => o.org).filter(Boolean)));
+  const items = base.filter(o => {
+    if (ST.sumKind !== "all" && o.kind !== ST.sumKind) return false;
+    if (ST.sumOrg !== "all" && o.org !== ST.sumOrg) return false;
+    return true;
+  });
+
+  const uniqMap = new Map();
+  items.forEach(o => { if (!uniqMap.has(o.addr)) uniqMap.set(o.addr, o); });
+  const uniqRows = Array.from(uniqMap.values());
+
+  const byReq = {};
+  items.forEach(o => { const k = o.req_num || o.id; if (!byReq[k]) byReq[k] = []; byReq[k].push(o); });
+  const reqEntries = Object.entries(byReq);
+
+  const L = ['<div class="card">'];
+  L.push('<div class="tabs"><span class="ulink" onclick="go(\'home\')" style="margin-right:8px;align-self:center">← к общей сводке</span>');
+  L.push('<button class="tab ' + (ST.subTab === "today" ? "act" : "") + '" onclick="go(\'list\',\'today\')">за дату</button>');
+  L.push('<button class="tab ' + (ST.subTab === "now" ? "act" : "") + '" onclick="go(\'list\',\'now\')">сейчас</button>');
+  L.push('<button class="tab ' + (ST.subTab === "planned" ? "act" : "") + '" onclick="go(\'list\',\'planned\')">плановые</button></div>');
+  if (ST.subTab === "today") L.push('<input type="date" class="inp" style="margin-bottom:10px" value="' + todayStr + '" onchange="ST.selDate=this.value;render()">');
+
+  L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumOrg=this.value;render()">');
+  L.push('<option value="all"' + (ST.sumOrg === "all" ? " selected" : "") + '>По всем организациям</option>');
+  orgs.forEach(og => L.push('<option value="' + esc(og) + '"' + (ST.sumOrg === og ? " selected" : "") + '>' + esc(og) + '</option>'));
+  L.push('</select>');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumKind=this.value;render()">');
+  [["all", "Все услуги"], ["cold", "нет холодной воды"], ["hot", "нет горячей воды"], ["el", "нет электричества"], ["heat", "нет отопления"]].forEach(([k, lb]) => {
+    L.push('<option value="' + k + '"' + (ST.sumKind === k ? " selected" : "") + '>' + lb + '</option>');
+  });
+  L.push('</select></div>');
+
+  L.push('<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">');
+  L.push('<div class="tabs" style="margin:0">');
+  L.push('<button class="tab ' + (ST.sumView === "addr" ? "act" : "") + '" onclick="ST.sumView=\'addr\';render()">' + uniqRows.length + ' адресов</button>');
+  L.push('<button class="tab ' + (ST.sumView === "req" ? "act" : "") + '" onclick="ST.sumView=\'req\';render()">' + reqEntries.length + ' отключений</button></div>');
+  if (ST.sumView === "req") {
+    L.push('<div class="sub" style="display:flex;gap:8px;align-items:center"><span>сверху:</span>');
+    [["fresh", "свежие"], ["big", "большие"], ["long", "долгие"]].forEach(([sid, slb]) => {
+      L.push('<span class="ulink" style="' + (ST.sumSort === sid ? "font-weight:800;color:var(--text);border:none" : "") + '" onclick="ST.sumSort=\'' + sid + '\';render()">' + slb + '</span>');
+    });
+    L.push('</div>');
+  }
+  L.push('</div>');
+
+  if (ST.sumView === "addr") {
+    L.push(renderGroupedAddresses(groupByDistrictAndStreet(uniqRows), false));
+  } else {
+    reqEntries.sort((a, b) => {
+      const fa = a[1][0], fb = b[1][0];
+      if (ST.sumSort === "big") return b[1].length - a[1].length;
+      if (ST.sumSort === "long") return (new Date(fb.end_at || 0) - new Date(fb.started_at || 0)) - (new Date(fa.end_at || 0) - new Date(fa.started_at || 0));
+      return new Date(fb.started_at || 0) - new Date(fa.started_at || 0);
+    });
+    if (!reqEntries.length) L.push('<div class="sub">Отключений по выбранным фильтрам нет</div>');
+    reqEntries.forEach(([rnum, arr]) => {
+      const f = arr[0];
+      const addrSet = new Set(arr.map(x => x.addr));
+      const repCnt = ST.reports.filter(r => r.status !== "comment" && addrSet.has(r.addr)).length;
+      L.push('<div class="row-item" onclick="go(\'req\',\'' + esc(rnum) + '\')">');
+      L.push('<div style="font-weight:700;margin-bottom:4px">' + (RES[f.kind]?.ico || "🔸") + ' ' + (RES[f.kind]?.name.toLowerCase() || f.kind) + '</div>');
+      L.push('<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700">');
+      L.push('<span>' + fmtShortRu(f.started_at) + ' — ' + fmtShortRu(f.end_at) + '</span>');
+      L.push('<span>' + fmtDurRu(f.started_at, f.end_at) + '</span><span>' + addrSet.size + ' адресов</span></div>');
+      L.push('<div class="sub" style="margin-top:3px">' + (repCnt ? repCnt + ' жалоб' : 'нет жалоб') + '</div>');
+      L.push('<div style="margin-top:5px">' + esc(f.reason) + ' (<span class="ulink">' + esc(rnum) + '</span>)</div>');
+      L.push('<div class="sub" style="margin-top:3px">' + esc(f.org) + '</div></div>');
+    });
+  }
+  L.push('</div>');
+  return L.join("");
+}
+
+function paintReq(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return '<div class="card">Заявка ' + esc(reqNum) + ' не найдена <button class="ibtn" onclick="go(\'home\')">На главную</button></div>';
+  const first = list[0];
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const kindTitle = {
+    cold: "Отключение холодной воды",
+    hot: "Отключение горячей воды",
+    el: "Отключение электричества",
+    heat: "Отключение отопления"
+  }[first.kind] || "Отключение услуг";
+
+  const stMs = new Date(first.started_at || 0).getTime();
+  const over4h = stMs > 0 && (Date.now() - stMs) > 4 * 3600000;
+  const phones = Array.isArray(first.phones) && first.phones.length ? first.phones : [getDispatcherPhone(first.org, first.district)];
+  const activeCnt = list.filter(o => o.status !== "closed").length;
+
+  const L = ['<div class="card">'];
+  L.push('<div style="margin-bottom:10px"><span class="ulink" onclick="go(\'list\',\'now\')">← отключения</span></div>');
+  L.push('<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">');
+  L.push('<span style="font-size:22px">' + (RES[first.kind]?.ico || "🔸") + '</span>');
+  L.push('<div style="font-size:20px;font-weight:800;line-height:1.2">' + esc(kindTitle) + '</div></div>');
+
+  L.push('<div style="font-size:14px;font-weight:700;margin-bottom:6px">');
+  L.push(fmtShortRu(first.started_at) + ' — ' + fmtShortRu(first.end_at));
+  if (over4h && activeCnt > 0) L.push(' <span class="sub" style="font-weight:500">(превышен норматив в 4 часа)</span>');
+  L.push('</div>');
+
+  L.push('<div style="margin-bottom:6px">' + esc(first.reason) + ' <span class="sub">(' + esc(reqNum) + ')</span></div>');
+  L.push('<div style="margin-bottom:4px;font-weight:600">' + esc(first.org) + '</div>');
+  phones.forEach(ph => {
+    L.push('<div><a href="tel:' + esc(ph) + '" class="ulink">' + esc(ph) + '</a></div>');
+  });
+
+  if (isDev && activeCnt > 0) {
+    L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">');
+    L.push('<button class="btn sm pri" onclick="devAddHouseToReq(\'' + esc(reqNum) + '\')">+ Дома</button>');
+    L.push('<button class="btn sm warn" onclick="devEditReq(\'' + esc(reqNum) + '\')">✏️ Изменить</button>');
+    L.push('<button class="btn sm ok" onclick="closeReqAll(\'' + esc(reqNum) + '\')">✅ Закрыть всю заявку</button></div>');
+  }
+
+  L.push('<div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--line);font-size:17px;font-weight:800">Адреса (' + list.length + ')</div>');
+  L.push(renderGroupedAddresses(groupByDistrictAndStreet(list), true));
+  L.push('</div>');
+  return L.join("");
+}
+
+const _origPubBase2 = publishFullOutage;
+publishFullOutage = async function() {
+  const rEl = document.getElementById("dev-rsn");
+  if (rEl && !rEl.value.trim()) rEl.value = "—";
+  return _origPubBase2();
+};
+
+const _origProfBase2 = paintProfile;
+paintProfile = function() {
+  let html = _origProfBase2();
+  html = html.replace('<option value="МУПВ «ВПЭС»">', '<option value="—">—</option><option value="МУПВ «ВПЭС»">');
+  return html;
+};
+
+render();
+function openPassportModal(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  let box = document.getElementById("tau-modal");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "tau-modal";
+    box.style.cssText = "position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:12px;overflow-y:auto";
+    document.body.appendChild(box);
+  }
+  const mats = ["Панельный", "Кирпичный", "Монолитный", "Блочный", "Деревянный"];
+  const curMat = h.material || "Панельный";
+  const mOpts = mats.map(m => '<option value="' + m + '"' + (m === curMat ? " selected" : "") + '>' + m + '</option>').join("");
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:400px;width:100%">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Паспорт дома</div>' +
+    '<div class="sub" style="margin-bottom:3px">Управляющая организация (УК)</div><input class="inp" id="pm-uk" value="' + esc(h.uk || "УК г. Владивостока") + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Телефон диспетчерской УК</div><input class="inp" id="pm-ph" value="' + esc(h.uk_phone || "8 (423) 222-23-33") + '" style="margin-bottom:6px">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+    '<div><div class="sub">Район</div><input class="inp" id="pm-dist" value="' + esc(h.district || "Ленинский район") + '"></div>' +
+    '<div><div class="sub">Индекс</div><input class="inp" id="pm-zip" value="' + esc(h.zip || "690000") + '"></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+    '<div><div class="sub">Год постройки</div><input class="inp" id="pm-yr" value="' + esc(h.year || "1985") + '"></div>' +
+    '<div><div class="sub">Материал стен</div><select class="inp" id="pm-mat">' + mOpts + '</select></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px">' +
+    '<div><div class="sub">Этажей</div><input class="inp" id="pm-fl" value="' + esc(h.floors || "9") + '"></div>' +
+    '<div><div class="sub">Подъездов</div><input class="inp" id="pm-ent" value="' + esc(h.entrances || "4") + '"></div>' +
+    '<div><div class="sub">Квартир</div><input class="inp" id="pm-flt" value="' + esc(h.flats || "144") + '"></div></div>' +
+    '<div style="display:flex;gap:8px"><button class="btn pri" style="flex:1" onclick="savePassportModal(\'' + esc(h.id) + '\')">💾 Сохранить</button>' +
+    '<button class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+  box.style.display = "flex";
+}
+
+async function savePassportModal(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  const upd = {
+    uk: document.getElementById("pm-uk").value.trim() || "УК г. Владивостока",
+    uk_phone: document.getElementById("pm-ph").value.trim() || "8 (423) 222-23-33",
+    district: document.getElementById("pm-dist").value.trim() || "Ленинский район",
+    zip: document.getElementById("pm-zip").value.trim() || "690000",
+    year: document.getElementById("pm-yr").value.trim() || "1985",
+    material: document.getElementById("pm-mat").value,
+    floors: document.getElementById("pm-fl").value.trim() || "9",
+    entrances: document.getElementById("pm-ent").value.trim() || "4",
+    flats: document.getElementById("pm-flt").value.trim() || "144"
+  };
+  Object.assign(h, upd);
+  document.getElementById("tau-modal").style.display = "none";
+  await fbPatch("vl_houses/" + cleanKey(h.id), upd);
+  alert("Паспорт дома и УК сохранены!");
+  render();
+}
+
+editHousePassport = openPassportModal;
+
+const _origPaintHouse2 = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouse2(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  const fullInfo = '<div class="sub">Управляющая организация: <b>' + esc(h.uk || "УК г. Владивостока") + '</b></div>' +
+    '<div class="sub" style="margin-top:4px">Диспетчерская УК: <a href="tel:' + esc(h.uk_phone || "") + '"><b>' + esc(h.uk_phone || "8 (423) 222-23-33") + '</b></a></div>' +
+    '<div class="sub" style="margin-top:4px">Индекс: <b>' + esc(h.zip || "690000") + '</b> · Год постройки: <b>' + esc(h.year || "1985") + '</b> · Материал стен: <b>' + esc(h.material || "Панельный") + '</b></div>' +
+    '<div class="sub" style="margin-top:4px">Этажей: <b>' + esc(h.floors || "9") + '</b> · Подъездов: <b>' + esc(h.entrances || "4") + '</b> · Квартир: <b>' + esc(h.flats || "144") + '</b></div>';
+  html = html.replace(/<div class="sub">Управляющая организация:[\s\S]*?Этажей: <b>[^<]*<\/b><\/div>/, fullInfo);
+  return html;
 };
 render();
+
 </script>
 </body>
 </html>
