@@ -2143,6 +2143,80 @@ paintList = function() {
 };
 
 render();
+function fmtAgoRu(iso) {
+  if (!iso) return "";
+  const sec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (sec < 60) return sec + " сек. назад";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + " мин. назад";
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + " ч. назад";
+  return Math.floor(hr / 24) + " дн. назад";
+}
+
+function fmtMsgsRu(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return n + " сообщение, что нет";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return n + " сообщения, что нет";
+  return n + " сообщений, что нет";
+}
+
+function getNeighborHouses(h) {
+  const res = new Map();
+  if (Array.isArray(h.neighbors)) {
+    h.neighbors.forEach(na => {
+      const nh = ST.houses.find(x => x.addr.toLowerCase() === String(na).toLowerCase());
+      if (nh && nh.id !== h.id) res.set(nh.addr, nh);
+    });
+  }
+  const st = String(h.addr || "").split(",")[0].replace(/\s+\d+.*$/, "").trim();
+  const num = extractHouseNum(h.addr);
+  ST.houses.forEach(cand => {
+    if (cand.id === h.id || !cand.addr.startsWith(st)) return;
+    const cn = extractHouseNum(cand.addr);
+    if (num === null || cn === null || Math.abs(cn - num) <= 15) res.set(cand.addr, cand);
+  });
+  return Array.from(res.values());
+}
+
+const _origPaintHouse3 = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouse3(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  const neighList = getNeighborHouses(h);
+  const neighMap = new Map(neighList.map(x => [x.addr, x]));
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const myReps = ST.reports.filter(r => r.addr === h.addr && normKind(r.kind) === k && r.status !== "comment" && r.status !== "restored");
+    const nearReps = ST.reports.filter(r => neighMap.has(r.addr) && normKind(r.kind) === k && r.status !== "comment" && r.status !== "restored");
+    const hadToday = ST.outages.some(o => o.addr === h.addr && normKind(o.kind) === k && o.status === "closed" && String(o.started_at || "").startsWith(todayStr));
+
+    const extra = [];
+    if (myReps.length) {
+      extra.push('<div style="font-size:12px;margin-top:3px"><b>' + fmtMsgsRu(myReps.length) + '</b> <span class="sub">(' + fmtAgoRu(myReps[0].created_at) + ')</span></div>');
+    }
+    if (nearReps.length) {
+      const uAddrs = Array.from(new Set(nearReps.map(r => r.addr))).slice(0, 4);
+      const links = uAddrs.map(a => {
+        const nh = neighMap.get(a);
+        return nh ? '<span class="ulink" onclick="go(\'house\',\'' + esc(nh.id) + '\')">' + esc(a) + '</span>' : esc(a);
+      }).join(", ");
+      extra.push('<div style="font-size:12px;margin-top:3px"><b>' + fmtMsgsRu(nearReps.length) + ' по соседству</b> <span class="sub">(' + fmtAgoRu(nearReps[0].created_at) + ')</span><div>' + links + '</div></div>');
+    }
+    if (hadToday) {
+      extra.push('<div style="margin-top:3px"><span class="ulink" style="font-size:12px" onclick="ST.histFilter=\'' + k + '\';render()">сегодня были отключения</span></div>');
+    }
+    if (extra.length) {
+      const marker = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>';
+      html = html.replace(marker, marker + extra.join(""));
+    }
+  });
+  return html;
+};
+
+render();
   
 </script>
 </body>
