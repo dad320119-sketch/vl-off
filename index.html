@@ -2107,6 +2107,27 @@ paintList = function() {
 
 ST.outages.forEach(o => { o.kind = normKind(o.kind); });
 render();
+function normalizeAllOutages() {
+  ST.outages.forEach(o => {
+    o.kind = normKind(o.kind);
+    if (typeof o.started_at === "number" || /^\d{10,13}$/.test(String(o.started_at || ""))) {
+      const ms = Number(o.started_at);
+      o.started_at = new Date(ms < 1e11 ? ms * 1000 : ms).toISOString();
+    }
+    if (typeof o.end_at === "number" || /^\d{10,13}$/.test(String(o.end_at || ""))) {
+      const ms = Number(o.end_at);
+      o.end_at = new Date(ms < 1e11 ? ms * 1000 : ms).toISOString();
+    }
+  });
+}
+
+const _origRenderFix = render;
+render = function() {
+  normalizeAllOutages();
+  return _origRenderFix();
+};
+
+render();
 
 </script>
 </body>
