@@ -1962,3 +1962,17 @@ async function sendSmartVlReport(){
   setTimeout(() => { if (view === 'house') paintHouse(); }, 2500);
 }
 </script>
+<script>
+// Мгновенно (за 0 мс) держим жалобы и новости в памяти при любой перерисовке — график больше не мигает
+window._cachedBotReps = window._cachedBotReps || Array.of();
+const _origSyncCache = syncNewsAndBots;
+syncNewsAndBots = async function(){
+  await _origSyncCache();
+  window._cachedBotReps = reports.filter(r => String(r.id).startsWith('N_BOT_'));
+};
+const _origPaintNoFlicker = paintHome;
+paintHome = function(){
+  (window._cachedBotReps||Array.of()).forEach(b => { if (!reports.some(x => x.id === b.id)) reports.unshift(b); });
+  _origPaintNoFlicker();
+};
+</script>
