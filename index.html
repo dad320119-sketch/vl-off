@@ -2035,6 +2035,78 @@ paintHome = function() {
   return html;
 };
 render();
+paintHome = function() {
+  ST.outages.forEach(o => { o.kind = normKind(o.kind); });
+  const act = ST.outages.filter(o => o.status === "active");
+  const plan = ST.outages.filter(o => o.status === "planned");
+  const byKind = {};
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    byKind[k] = new Set(act.filter(o => o.kind === k).map(o => o.addr)).size;
+  });
+  const totalActHouses = new Set(act.map(o => o.addr)).size;
+  const myH = ST.houses.find(h => h.id === ST.myHouseId);
+  const L = [];
+
+  L.push('<div class="search-box"><input class="inp" placeholder="🔍 Поиск дома во Владивостоке (улица, номер)..." oninput="onSearchInput(this.value)"><div class="sdrop" id="sdrop"></div></div>');
+
+  if (myH) {
+    const myOut = act.filter(o => o.addr === myH.addr);
+    L.push('<div class="card" style="border-left:4px solid ' + (myOut.length ? "var(--warn)" : "var(--ok)") + '">');
+    L.push('<div class="ctitle"><span class="ulink" onclick="go(\'house\',\'' + esc(myH.id) + '\')">🏠 Мой дом: ' + esc(myH.addr) + '</span>');
+    L.push('<span class="pill ' + (myOut.length ? "warn" : "ok") + '">' + (myOut.length ? "Отключено: " + myOut.length : "Всё работает") + '</span></div>');
+    L.push('<div class="sub">' + (myOut.length ? myOut.map(o => (RES[o.kind]?.ico || "") + " " + (RES[o.kind]?.name || o.kind) + ": до " + fmtTime(o.end_at)).join(" · ") : "Активных аварий и плановых работ по вашему адресу нет") + '</div></div>');
+  }
+
+  const extraSubs = ST.subHouses.filter(id => id !== ST.myHouseId).map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+  if (extraSubs.length) {
+    L.push('<div class="card"><div class="ctitle"><span>🔔 Мои подписки (' + extraSubs.length + ')</span></div>');
+    extraSubs.forEach(sh => {
+      const sOut = act.filter(o => o.addr === sh.addr);
+      L.push('<div class="row-item" style="display:flex;justify-content:space-between" onclick="go(\'house\',\'' + esc(sh.id) + '\')"><span class="ulink">' + esc(sh.addr) + '</span><span class="pill ' + (sOut.length ? "warn" : "ok") + '">' + (sOut.length ? "Нет: " + sOut.length : "ОК") + '</span></div>');
+    });
+    L.push('</div>');
+  }
+
+  L.push('<div class="card"><div class="ctitle"><span>🏙️ Сейчас во Владивостоке</span><span class="pill ' + (totalActHouses ? "warn" : "ok") + '">Домов без услуг: ' + totalActHouses + '</span></div><div class="grid4">');
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const cnt = byKind[k];
+    const st = getTileColorStyle(cnt);
+    L.push('<div class="res-tile ' + (cnt && !st ? "off" : "") + '" style="' + st + '" onclick="ST.sumKind=\'' + k + '\';go(\'list\',\'now\')">');
+    L.push('<div class="res-ico">' + RES[k].ico + '</div><div class="res-name">' + RES[k].name + '</div>');
+    L.push('<div class="res-val">' + fmtHousesRu(cnt) + '</div></div>');
+  });
+  L.push('</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:11px">');
+  L.push('<button class="btn sm sec" onclick="ST.sumKind=\'all\';go(\'list\',\'today\')">📅 За сегодня (' + act.length + ')</button>');
+  L.push('<button class="btn sm sec" onclick="ST.sumKind=\'all\';go(\'list\',\'planned\')">🗓️ Плановые (' + plan.length + ')</button>');
+  L.push('<button class="btn sm sec" onclick="ST.sumKind=\'all\';go(\'list\',\'now\')">⚡ Все активные</button></div></div>');
+
+  const distMap = {};
+  act.forEach(o => { const h = ST.houses.find(x => x.addr === o.addr); const d = (h && h.district) ? h.district : (o.district || "Владивосток"); if (!distMap[d]) distMap[d] = new Set(); distMap[d].add(o.addr); });
+  const distEntries = Object.entries(distMap).sort((a, b) => b[1].size - a[1].size);
+  if (distEntries.length) {
+    L.push('<div class="card"><div class="ctitle"><span>📍 По районам города</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">');
+    distEntries.forEach(([d, set]) => L.push('<button class="tab" onclick="ST.sumKind=\'all\';ST.sumView=\'addr\';go(\'list\',\'now\')">' + esc(d) + ': <b>' + set.size + '</b></button>'));
+    L.push('</div></div>');
+  }
+
+  L.push(renderChart());
+  L.push('<div class="card"><div class="ctitle"><span>📰 Лента событий</span><span class="ulink sub" onclick="go(\'news\')">Все новости →</span></div>');
+  if (!ST.news.length) L.push('<div class="sub">Пока новостей нет</div>');
+  ST.news.slice(0, 3).forEach(n => {
+    L.push('<div class="row-item" onclick="go(\'news\')"><div style="font-weight:700">' + esc(n.title) + '</div><div class="sub" style="margin-top:2px">' + esc(n.text) + '</div><div class="sub" style="margin-top:4px;font-size:11px">' + fmtTime(n.created_at) + ' · ' + esc(n.author || "Редакция") + '</div></div>');
+  });
+  L.push('</div>');
+  return L.join("");
+};
+
+const _origPaintListFix = paintList;
+paintList = function() {
+  ST.outages.forEach(o => { o.kind = normKind(o.kind); });
+  return _origPaintListFix();
+};
+
+ST.outages.forEach(o => { o.kind = normKind(o.kind); });
+render();
 
 </script>
 </body>
