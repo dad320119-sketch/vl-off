@@ -1776,3 +1776,11 @@ async function syncNewsAndBots(){
 }
 syncNewsAndBots();
 </script>
+<script>
+const _origSyncAllCloud = syncCloud;
+syncCloud = async function(man=false){
+  await _origSyncAllCloud(false);
+  await syncNewsAndBots();
+  if (man) toast('✅ Все данные и жалобы обновлены');
+};
+</script>
