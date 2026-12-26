@@ -2217,6 +2217,27 @@ paintHouse = function(hid) {
 };
 
 render();
+function filterFreshReports() {
+  const nowVl = vlNow();
+  const todayVlStr = nowVl.toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  ST.reports = ST.reports.filter(r => {
+    if (r.status === "comment") return true;
+    const ts = new Date(r.created_at || 0).getTime();
+    if (!ts) return false;
+    if (nowMs - ts <= 3600000) return true;
+    const rVl = new Date(ts + (10 * 3600000) + (new Date().getTimezoneOffset() * 60000));
+    return rVl.toISOString().slice(0, 10) === todayVlStr;
+  });
+}
+
+const _origRenderCleanup = render;
+render = function() {
+  filterFreshReports();
+  return _origRenderCleanup();
+};
+
+render();
   
 </script>
 </body>
