@@ -969,3 +969,173 @@ setInterval(() => syncCloud(false), 120000);
 </script>
 </body>
 </html>
+ST.sumView = "addr";
+ST.sumKind = "all";
+ST.sumOrg = "all";
+ST.sumSort = "fresh";
+
+function fmtDurRu(sIso, eIso) {
+  if (!sIso || !eIso) return "4 часа";
+  const hrs = Math.max(1, Math.round((new Date(eIso) - new Date(sIso)) / 3600000));
+  const m10 = hrs % 10, m100 = hrs % 100;
+  if (m10 === 1 && m100 !== 11) return hrs + " час";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return hrs + " часа";
+  return hrs + " часов";
+}
+
+function fmtShortRu(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleString("ru-RU", { timeZone: "Asia/Vladivostok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function paintList() {
+  const todayStr = ST.selDate || new Date().toISOString().slice(0, 10);
+  let base = [];
+  if (ST.subTab === "planned") base = ST.outages.filter(o => o.status === "planned");
+  else if (ST.subTab === "now") base = ST.outages.filter(o => o.status === "active");
+  else base = ST.outages.filter(o => String(o.started_at || "").startsWith(todayStr) || o.status === "active");
+
+  const orgs = Array.from(new Set(base.map(o => o.org).filter(Boolean)));
+  const items = base.filter(o => {
+    if (ST.sumKind !== "all" && o.kind !== ST.sumKind) return false;
+    if (ST.sumOrg !== "all" && o.org !== ST.sumOrg) return false;
+    return true;
+  });
+
+  const uniqAddrs = Array.from(new Set(items.map(o => o.addr)));
+  const byReq = {};
+  items.forEach(o => {
+    const k = o.req_num || o.id;
+    if (!byReq[k]) byReq[k] = [];
+    byReq[k].push(o);
+  });
+  const reqEntries = Object.entries(byReq);
+
+  const L = ['<div class="card">'];
+  L.push('<div class="tabs"><span class="ulink" onclick="go(\'home\')" style="margin-right:8px;align-self:center">← к общей сводке</span>');
+  L.push('<button class="tab ' + (ST.subTab === "today" ? "act" : "") + '" onclick="go(\'list\',\'today\')">за дату</button>');
+  L.push('<button class="tab ' + (ST.subTab === "now" ? "act" : "") + '" onclick="go(\'list\',\'now\')">сейчас</button>');
+  L.push('<button class="tab ' + (ST.subTab === "planned" ? "act" : "") + '" onclick="go(\'list\',\'planned\')">плановые</button></div>');
+  if (ST.subTab === "today") L.push('<input type="date" class="inp" style="margin-bottom:10px" value="' + todayStr + '" onchange="ST.selDate=this.value;render()">');
+
+  L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumOrg=this.value;render()">');
+  L.push('<option value="all"' + (ST.sumOrg === "all" ? " selected" : "") + '>По всем организациям</option>');
+  orgs.forEach(og => L.push('<option value="' + esc(og) + '"' + (ST.sumOrg === og ? " selected" : "") + '>' + esc(og) + '</option>'));
+  L.push('</select>');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumKind=this.value;render()">');
+  [["all", "Все услуги"], ["cold", "нет холодной воды"], ["hot", "нет горячей воды"], ["el", "нет электричества"], ["heat", "нет отопления"]].forEach(([k, lb]) => {
+    L.push('<option value="' + k + '"' + (ST.sumKind === k ? " selected" : "") + '>' + lb + '</option>');
+  });
+  L.push('</select></div>');
+
+  L.push('<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">');
+  L.push('<div class="tabs" style="margin:0">');
+  L.push('<button class="tab ' + (ST.sumView === "addr" ? "act" : "") + '" onclick="ST.sumView=\'addr\';render()">' + uniqAddrs.length + ' адресов</button>');
+  L.push('<button class="tab ' + (ST.sumView === "req" ? "act" : "") + '" onclick="ST.sumView=\'req\';render()">' + reqEntries.length + ' отключений</button></div>');
+
+  if (ST.sumView === "req") {
+    L.push('<div class="sub" style="display:flex;gap:8px;align-items:center"><span>сверху:</span>');
+    [["fresh", "свежие"], ["big", "большие"], ["long", "долгие"]].forEach(([sid, slb]) => {
+      L.push('<span class="ulink" style="' + (ST.sumSort === sid ? "font-weight:800;color:var(--text);border:none" : "") + '" onclick="ST.sumSort=\'' + sid + '\';render()">' + slb + '</span>');
+    });
+    L.push('</div>');
+  }
+  L.push('</div>');
+  if (ST.sumView === "addr") {
+    const byDist = {};
+    uniqAddrs.forEach(addr => {
+      const h = ST.houses.find(x => x.addr === addr);
+      const dist = (h && h.district) ? h.district : (items.find(x => x.addr === addr)?.district || "Владивосток");
+      if (!byDist[dist]) byDist[dist] = { count: 0, streets: {} };
+      byDist[dist].count++;
+      const parts = addr.split(",");
+      const st = parts[0].trim();
+      const num = (parts[1] || "").trim();
+      if (!byDist[dist].streets[st]) byDist[dist].streets[st] = [];
+      byDist[dist].streets[st].push({ num, id: h ? h.id : "" });
+    });
+
+    const distList = Object.entries(byDist).sort((a, b) => a[0].localeCompare(b[0], "ru"));
+    if (!distList.length) L.push('<div class="sub">Адресов по выбранным фильтрам нет</div>');
+    distList.forEach(([dist, info]) => {
+      L.push('<div style="margin-top:14px;margin-bottom:6px;font-size:16px;font-weight:800">' + esc(dist) + ' (' + info.count + ')</div>');
+      Object.entries(info.streets).sort((a, b) => a[0].localeCompare(b[0], "ru")).forEach(([st, nums]) => {
+        nums.sort((a, b) => a.num.localeCompare(b.num, "ru", { numeric: true }));
+        const numLinks = nums.map(n => n.id ? '<span class="ulink" onclick="go(\'house\',\'' + esc(n.id) + '\')">' + esc(n.num) + '</span>' : esc(n.num)).join(", ");
+        L.push('<div style="padding:3px 0;font-size:13px"><b>' + esc(st) + '</b> ' + numLinks + '</div>');
+      });
+    });
+  } else {
+    reqEntries.sort((a, b) => {
+      const fa = a[1][0], fb = b[1][0];
+      if (ST.sumSort === "big") return b[1].length - a[1].length;
+      if (ST.sumSort === "long") return (new Date(fb.end_at || 0) - new Date(fb.started_at || 0)) - (new Date(fa.end_at || 0) - new Date(fa.started_at || 0));
+      return new Date(fb.started_at || 0) - new Date(fa.started_at || 0);
+    });
+
+    if (!reqEntries.length) L.push('<div class="sub">Отключений по выбранным фильтрам нет</div>');
+    reqEntries.forEach(([rnum, arr]) => {
+      const f = arr[0];
+      const addrSet = new Set(arr.map(x => x.addr));
+      const repCnt = ST.reports.filter(r => r.status !== "comment" && addrSet.has(r.addr)).length;
+      L.push('<div class="row-item" onclick="go(\'req\',\'' + esc(rnum) + '\')">');
+      L.push('<div style="font-weight:700;margin-bottom:4px">' + (RES[f.kind]?.ico || "🔸") + ' ' + (RES[f.kind]?.name.toLowerCase() || f.kind) + '</div>');
+      L.push('<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700">');
+      L.push('<span>' + fmtShortRu(f.started_at) + ' — ' + fmtShortRu(f.end_at) + '</span>');
+      L.push('<span>' + fmtDurRu(f.started_at, f.end_at) + '</span>');
+      L.push('<span>' + addrSet.size + ' адресов</span></div>');
+      L.push('<div class="sub" style="margin-top:3px">' + (repCnt ? repCnt + ' жалоб' : 'нет жалоб') + '</div>');
+      L.push('<div style="margin-top:5px">' + esc(f.reason) + ' (<span class="ulink">' + esc(rnum) + '</span>)</div>');
+      L.push('<div class="sub" style="margin-top:3px">' + esc(f.org) + '</div></div>');
+    });
+  }
+
+  L.push('</div>');
+  return L.join("");
+}
+
+async function migrateFromSupabase() {
+  const btn = document.getElementById("mig-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Выгрузка всей базы из Supabase (~25 сек)..."; }
+  try {
+    const hdr = { apikey: OLD_SB_KEY, Authorization: "Bearer " + OLD_SB_KEY };
+    async function fetchAllSb(tbl) {
+      let all = [], off = 0;
+      while (true) {
+        const r = await fetch(OLD_SB_URL + "/rest/v1/" + tbl + "?select=*&limit=1000&offset=" + off, { headers: hdr });
+        if (!r.ok) break;
+        const part = await r.json();
+        if (!Array.isArray(part) || !part.length) break;
+        all = all.concat(part);
+        if (part.length < 1000) break;
+        off += 1000;
+      }
+      return all;
+    }
+    const [sbHouses, sbOutages, sbNews, sbReports, sbUsers] = await Promise.all([
+      fetchAllSb("vl_houses"), fetchAllSb("vl_outages"), fetchAllSb("vl_news"), fetchAllSb("vl_reports"), fetchAllSb("vl_users")
+    ]);
+    const hPatch = {}, oPatch = {}, nPatch = {}, rPatch = {}, uPatch = {};
+    sbHouses.forEach(h => { if (h.id && h.addr) hPatch[cleanKey(h.id)] = h; });
+    sbOutages.forEach(o => { if (o.id) oPatch[cleanKey(o.id)] = { ...o, kind: normKind(o.kind) }; });
+    sbNews.forEach(n => { if (n.id && n.author !== "BOT_REPORT") nPatch[cleanKey(n.id)] = n; });
+    sbReports.forEach(r => { if (r.id) rPatch[cleanKey(r.id)] = { ...r, kind: normKind(r.kind) }; });
+    sbUsers.forEach(u => { if (u.login) uPatch[cleanKey(u.login)] = u; });
+
+    if (Object.keys(hPatch).length) await fbPatch("vl_houses", hPatch);
+    if (Object.keys(oPatch).length) await fbPatch("vl_outages", oPatch);
+    if (Object.keys(nPatch).length) await fbPatch("vl_news", nPatch);
+    if (Object.keys(rPatch).length) await fbPatch("vl_reports", rPatch);
+    if (Object.keys(uPatch).length) await fbPatch("vl_users", uPatch);
+
+    alert("Полный перенос завершён!\nДомов: " + Object.keys(hPatch).length + "\nЗаявок: " + Object.keys(oPatch).length + "\nЖалоб/комментов: " + Object.keys(rPatch).length + "\nНовостей: " + Object.keys(nPatch).length);
+    await syncCloud(true);
+  } catch (e) {
+    alert("Ошибка переноса: " + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🚀 Перенести все дома из Supabase в Firebase"; }
+  }
+}
