@@ -1804,3 +1804,161 @@ paintHome = function(){
 };
 paintHome();
 </script>
+<script>
+// Боты жалуются ТОЛЬКО на дома и ресурсы, где сейчас "работает штатно" (ещё нет официального отключения)
+const _origSyncNewsBots = syncNewsAndBots;
+syncNewsAndBots = async function(){
+  const h = vlHour();
+  const actSet = new Set(outages.filter(o=>o.status==='active'||o.status==='planned').map(o=>o.addr+'|'+o.kind));
+  const cleanHouses = houses.filter(hs => hs.addr && hs.addr !== 'CFG_MAIN');
+  if (cfg.botsOn && !(h >= 3 && h <= 5) && cleanHouses.length) {
+    const gap = (h >= 14 && h <= 16) ? 5*60000 : 15*60000;
+    const lastTs = reports.find(r=>String(r.id).startsWith('N_BOT_'))?.created_at || 0;
+    if (Date.now() - Number(lastTs) > gap) {
+      const kinds = Array.of('cold','hot','el','heat');
+      const freePairs = Array.of();
+      for (let i = 0; i < 40; i++) {
+        const hs = cleanHouses[Math.floor(Math.random()*cleanHouses.length)];
+        const k = kinds[Math.floor(Math.random()*4)];
+        if (!actSet.has(hs.addr+'|'+k)) { freePairs.push({addr:hs.addr, kind:k}); break; }
+      }
+      if (freePairs.length) {
+        const pick = freePairs[0];
+        const names = Array.of('@alex_vl','@marina25','@dima_dv','@olga_vdk','@sergey_125','@irina_vl');
+        const msgByK = {
+          el:'Свет вырубили во всём подъезде, а в сводке тишина!',
+          hot:'Горячей воды нет, в списке отключений дом не числится.',
+          cold:'Пропала холодная вода, в аварийку не дозвониться.',
+          heat:'Батареи остыли полностью, заявок по дому нет.'
+        };
+        const u = names[Math.floor(Math.random()*names.length)];
+        const payload = {id:'N_BOT_'+Date.now(), title:pick.addr, text:JSON.stringify({kind:pick.kind, user:u, msg:msgByK[pick.kind], st:'new'}), img:'', author:'BOT_REPORT', is_manual:false, created_at:Date.now()};
+        await fetch(SB_URL + '/rest/v1/vl_news', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of(payload))});
+        reports.unshift({id:payload.id, addr:pick.addr, kind:pick.kind, user_name:u, comment:msgByK[pick.kind], status:'new', created_at:payload.created_at});
+      }
+    }
+  }
+  const origBotsFlag = cfg.botsOn;
+  cfg.botsOn = false;
+  await _origSyncNewsBots();
+  cfg.botsOn = origBotsFlag;
+};
+</script>
+<script>
+function relAgo(ts){
+  const s = Math.max(1, Math.floor((Date.now() - Number(ts||0)) / 1000));
+  if (s < 60) return s + ' сек. назад';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + ' мин. назад';
+  return Math.floor(m / 60) + ' ч. назад';
+}
+
+function plurMsg(n, tail){
+  const w = (n%10===1 && n%100!==11) ? 'сообщение' : ((n%10>=2 && n%10<=4 && (n%100<12 || n%100>14)) ? 'сообщения' : 'сообщений');
+  return '<b>' + n + ' ' + w + ', ' + tail + '</b>';
+}
+
+const _origPaintHouseVl = paintHouse;
+paintHouse = function(){
+  _origPaintHouseVl();
+  const app = $('app'); if (!app || !curHouse) return;
+  const dStart = vlDayStartMs();
+  const stBase = curHouse.replace(/\s+\d+.*$/, '').trim();
+  const actKinds = new Set(outages.filter(o => o.addr === curHouse && (o.status === 'active' || o.status === 'planned')).map(o => o.kind));
+  const mySent = JSON.parse(localStorage.getItem('vl_my_sent_1h') || '{}');
+  const now = Date.now();
+
+  const kindMap = Array.of(Array.of('hot','Горячая вода'), Array.of('cold','Холодная вода'), Array.of('el','Электричество'), Array.of('heat','Отопление'));
+  app.querySelectorAll('.card').forEach(card => {
+    kindMap.forEach(([k, label]) => {
+      if (!card.innerHTML.includes(label)) return;
+      const hereNo = reports.filter(r => r.addr === curHouse && r.kind === k && r.status !== 'report_yes' && Number(r.created_at||0) >= dStart);
+      const hereYes = reports.filter(r => r.addr === curHouse && r.kind === k && r.status === 'report_yes' && Number(r.created_at||0) >= dStart);
+      const neighNo = reports.filter(r => r.addr !== curHouse && r.addr.startsWith(stBase + ' ') && r.kind === k && r.status !== 'report_yes' && Number(r.created_at||0) >= dStart);
+
+      let extra = '';
+      if (hereNo.length) extra += '<div style="font-size:13px;margin-top:4px">' + plurMsg(hereNo.length, 'что нет') + ' <span style="color:var(--mut)">(' + relAgo(hereNo[0].created_at) + ')</span></div>';
+      if (hereYes.length) extra += '<div style="font-size:13px;margin-top:4px">' + plurMsg(hereYes.length, 'что есть') + ' <span style="color:var(--mut)">(' + relAgo(hereYes[0].created_at) + ')</span></div>';
+      if (neighNo.length) {
+        const nAddrs = Array.from(new Set(neighNo.map(x => x.addr))).slice(0, 4);
+        const links = nAddrs.map(a => '<button class="lnk" onclick="openHouse(\''+esc(a)+'\')">'+esc(a)+'</button>').join(', ');
+        extra += '<div style="font-size:13px;margin-top:4px">' + plurMsg(neighNo.length, 'что нет по соседству') + ' <span style="color:var(--mut)">(' + relAgo(neighNo[0].created_at) + ')</span><div style="margin-top:2px">' + links + '</div></div>';
+      }
+      if (extra) card.insertAdjacentHTML('beforeend', extra);
+    });
+  });
+
+  const det = app.querySelector('details');
+  if (det) {
+    const rows = kindMap.map(([k, label]) => {
+      const lockedNo = actKinds.has(k) || (now - Number(mySent[curHouse + '|' + k] || 0) < 3600000);
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--brd)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<b style="font-size:14px">' + label + '</b>' +
+          '<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800">' +
+            '<span style="color:' + (lockedNo ? 'var(--mut)' : '#16a34a') + '">есть</span>' +
+            '<input type="checkbox" data-rk="' + k + '" data-locked="' + (lockedNo?'1':'0') + '" ' + (lockedNo?'checked':'') + ' onchange="toggleRepSub(this)" style="width:42px;height:22px;accent-color:#ea580c;cursor:pointer">' +
+            '<span style="color:' + (lockedNo ? '#ea580c' : 'var(--mut)') + '">нет</span>' +
+          '</div>' +
+        '</div>' +
+        (k === 'hot' ? '<div id="hotSubOpts" class="hidden" style="margin-top:6px;font-size:12px;display:flex;gap:14px"><label><input type="radio" name="hotType" value="нет совсем" checked style="width:auto"> нет совсем</label><label><input type="radio" name="hotType" value="течёт холодная" style="width:auto"> течёт холодная</label></div>' : '') +
+      '</div>';
+    }).join('');
+
+    det.innerHTML =
+      '<summary style="cursor:pointer;font-weight:800;font-size:15px">📢 Сообщите, если у вас что-то отключили или включили</summary>' +
+      '<div id="repFormBox" style="margin-top:8px">' + rows +
+        '<div style="font-size:11px;color:var(--mut);margin:8px 0 4px">дополнительная информация для модератора и аварийно-диспетчерской службы, нигде не публикуется</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">' +
+          '<input id="rEnt" placeholder="Подъезд"><input id="rFlr" placeholder="Этаж"><input id="rApt" placeholder="Квартира">' +
+        '</div>' +
+        '<button class="btn b-blue" style="width:100%" onclick="sendSmartVlReport()">Отправить</button>' +
+      '</div>';
+  }
+};
+
+function toggleRepSub(cb){
+  if (cb.dataset.rk === 'hot') {
+    const sub = $('hotSubOpts');
+    if (sub) sub.classList.toggle('hidden', !cb.checked || cb.dataset.locked === '1');
+  }
+}
+
+async function sendSmartVlReport(){
+  const box = $('repFormBox'); if (!box) return;
+  const cbs = Array.from(box.querySelectorAll('input[type="checkbox"]'));
+  const mySent = JSON.parse(localStorage.getItem('vl_my_sent_1h') || '{}');
+  const now = Date.now();
+  const ent = ($('rEnt')?.value||'').trim(), flr = ($('rFlr')?.value||'').trim(), apt = ($('rApt')?.value||'').trim();
+  const meta = (ent||flr||apt) ? (' [подъезд: '+(ent||'-')+', этаж: '+(flr||'-')+', кв: '+(apt||'-')+']') : '';
+  const toSend = Array.of();
+
+  cbs.forEach(cb => {
+    const k = cb.dataset.rk, wasLockedNo = cb.dataset.locked === '1';
+    if (!wasLockedNo && cb.checked) {
+      let msg = 'Жилец сообщил об отключении';
+      if (k === 'hot') { const r = box.querySelector('input[name="hotType"]:checked'); if (r) msg = 'Горячая вода: ' + r.value; }
+      mySent[curHouse + '|' + k] = now;
+      toSend.push({k, st:'new', msg: msg + meta});
+    } else if (wasLockedNo && !cb.checked) {
+      toSend.push({k, st:'report_yes', msg: 'Жилец сообщил, что подача восстановлена (есть)' + meta});
+    }
+  });
+
+  if (!toSend.length) return toast('Переключите хотя бы один тумблер!');
+  localStorage.setItem('vl_my_sent_1h', JSON.stringify(mySent));
+  const uName = curUser ? curUser.username : 'Житель дома';
+
+  for (const item of toSend) {
+    const id = 'N_BOT_' + now + '_' + item.k;
+    const payload = {id, title:curHouse, text:JSON.stringify({kind:item.k, user:uName, msg:item.msg, st:item.st}), img:'', author:'BOT_REPORT', is_manual:false, created_at:now};
+    await fetch(SB_URL + '/rest/v1/vl_news', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of(payload))});
+    reports.unshift({id, addr:curHouse, kind:item.k, user_name:uName, comment:item.msg, status:item.st, created_at:now});
+  }
+
+  box.innerHTML = '<div style="background:var(--bg);border:1px solid var(--brd);border-radius:12px;padding:18px;text-align:center">' +
+    '<h3 style="font-size:20px;margin-bottom:6px">Спасибо!</h3>' +
+    '<div style="font-size:13px;color:var(--mut)">Наши операторы уже выясняют в чем дело! Следите за изменениями этой страницы.</div></div>';
+  setTimeout(() => { if (view === 'house') paintHouse(); }, 2500);
+}
+</script>
