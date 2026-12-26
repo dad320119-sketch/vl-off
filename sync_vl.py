@@ -178,6 +178,7 @@ def main():
         ]), ensure_ascii=False)
         if cur_sig == cfg.get("last_vl_sig"):
             print("VL.RU: изменений нет, пропускаем лишний парсинг и запись!")
+            scrape_vl_house_complaints(page, buildings, house_by_addr, cfg)
             browser.close()
             return
         fb_req("PATCH", "vl_cfg", {"last_vl_sig": cur_sig})
@@ -198,7 +199,9 @@ def main():
                 st_ms, en_ms = parse_time_range(time_line)
                 summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
-        browser.close()
+     scrape_vl_house_complaints(page, buildings, house_by_addr, cfg)
+     browser.close()
+
 
     if not buildings:
         print("VL.RU: buildings пуст")
@@ -341,5 +344,60 @@ def sync_real_complaints(buildings, house_by_addr, cfg):
         print(f"Synced {len(new_reps)} real complaints from VL.ru")
     if changed:
         fb_req("PATCH", "vl_cfg", {"vl_complaints_seen": seen})
+        def scrape_vl_house_complaints(page, buildings, house_by_addr, cfg):
+    seen = cfg.get("vl_complaints_seen") if isinstance(cfg.get("vl_complaints_seen"), dict) else {}
+    now_iso = datetime.now(VL_TZ).isoformat()
+    new_reps = {}
+    changed = False
+
+    targets = []
+    for b_id, b_info in list(buildings.items())[:25]:
+        if isinstance(b_info, dict) and b_info.get("slug"):
+            targets.append((b_id, b_info.get("address", ""), b_info["slug"]))
+    if not targets:
+        return
+
+    sec_map = {"холодная вода": "cold", "горячая вода": "hot", "электричество": "el", "отопление": "heat"}
+    for b_id, addr, slug in targets:
+        try:
+            page.goto(f"{BASE_VL}/off/{slug}", wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(800)
+            txt = page.evaluate("() => document.body.innerText || ''")
+            cur_kind = None
+            for line in [x.strip() for x in txt.split("\n") if x.strip()]:
+                low = line.lower()
+                if low in sec_map:
+                    cur_kind = sec_map[low]
+                    continue
+                if cur_kind and "по соседству" not in low:
+                    m = re.search(r"(\d+)\s+сообщени[еяй],\s*что\s+нет", low)
+                    if m:
+                        cnt = int(m.group(1))
+                        s_key = clean_fb_key(f"{addr}_{cur_kind}")
+                        prev = int(seen.get(s_key) or 0)
+                        if cnt > prev:
+                            h_obj = house_by_addr.get(addr.lower())
+                            hid = h_obj["id"] if h_obj else f"HC_REAL_{b_id}"
+                            for i in range(min(cnt - prev, 10)):
+                                rid = f"R_VL_{int(time.time()*1000)}_{s_key}_{i}"
+                                new_reps[rid] = {
+                                    "id": rid, "house_id": hid, "addr": addr, "kind": cur_kind,
+                                    "user_name": "@vl_resident", "text": "Сообщение об отключении с VL.ru",
+                                    "status": "new", "created_at": now_iso
+                                }
+                            seen[s_key] = cnt
+                            changed = True
+                        elif cnt < prev:
+                            seen[s_key] = cnt
+                            changed = True
+        except Exception:
+            pass
+
+    if new_reps:
+        fb_req("PATCH", "vl_reports", new_reps)
+        print(f"Scraped {len(new_reps)} house complaints from VL.ru")
+    if changed:
+        fb_req("PATCH", "vl_cfg", {"vl_complaints_seen": seen})
+
 if __name__ == "__main__":
     main()
