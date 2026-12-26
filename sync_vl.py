@@ -147,33 +147,50 @@ def extract_org_reason(meta, kind, default_reason):
         reason = default_reason
     return (org[:120], reason[:260])
 def fetch_vl_data():
-    base = "https://" + "www.vl.ru" + "/off"
-    req = urllib.request.Request(base + "/", headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        html = resp.read().decode("utf-8", errors="ignore")
+    from playwright.sync_api import sync_playwright
+    base = "https://" + "www.vl.ru" + "/off/"
+    captured = {"houses": [], "blackouts": {}}
 
-    for pat in [
-        r"window\.(\w+INITIAL_STATE\w+)\s*=\s*(\{.*?\});\s*</script>",
-        r"id=\"\w+NEXT_DATA\w+\"[^>]*>(\{.*?\})</script>",
-        r"window\.(\w+NUXT\w+)\s*=\s*(\{.*?\});\s*</script>"
-    ]:
-        m = re.search(pat, html, re.S)
-        if m:
-            raw_json = m.group(2) if m.lastindex == 2 else m.group(1)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=HEADERS["User-Agent"],
+            viewport={"width": 1280, "height": 800},
+            locale="ru-RU"
+        )
+        page = context.new_page()
+
+        def on_response(resp):
             try:
-                return json.loads(raw_json)
+                ctype = resp.headers.get("content-type") or ""
+                if "json" in ctype and "/off" in resp.url:
+                    data = resp.json()
+                    if isinstance(data, list):
+                        captured["houses"].extend(data)
+                    elif isinstance(data, dict):
+                        if isinstance(data.get("houses"), list):
+                            captured["houses"].extend(data["houses"])
+                        if isinstance(data.get("items"), list):
+                            captured["houses"].extend(data["items"])
+                        if isinstance(data.get("blackouts"), dict):
+                            captured["blackouts"].update(data["blackouts"])
             except Exception:
                 pass
 
-    for script_body in re.findall(r"<script[^>]*>(.*?)</script>", html, re.S):
-        if "blackouts" in script_body or "houses" in script_body:
-            for cand in re.findall(r"(\{.*\})", script_body, re.S):
-                try:
-                    return json.loads(cand)
-                except Exception:
-                    pass
+        page.on("response", on_response)
+        page.goto(base, wait_until="networkidle", timeout=60000)
+        page.wait_for_timeout(3000)
 
-    print("Warning: JSON state not found in HTML, html len =", len(html))
+        state = page.evaluate("""() => {
+            return window.__INITIAL_STATE__ || window.__NEXT_DATA__ || window.__NUXT__ || null;
+        }""")
+        browser.close()
+
+    if state and isinstance(state, dict):
+        return state
+    if captured["houses"]:
+        return {"houses": captured["houses"], "blackouts": captured["blackouts"]}
+    print("Warning: Playwright got empty state")
     return {"api_houses": []}
 
 def normalize_street(raw_street):
@@ -185,7 +202,7 @@ def normalize_street(raw_street):
     return s
 
 def main():
-    print("Fetching VL.ru off data...")
+    print("Fetching VL.ru off data via Playwright...")
     state = fetch_vl_data()
 
     existing_houses = fb_get_list("vl_houses")
@@ -344,49 +361,3 @@ def main():
     print("Sync complete!")
 
 main()
-def fetch_vl_data():
-    from playwright.sync_api import sync_playwright
-    base = "https://" + "www.vl.ru" + "/off/"
-    captured = {"houses": [], "blackouts": {}}
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        context = browser.new_context(
-            user_agent=HEADERS["User-Agent"],
-            viewport={"width": 1280, "height": 800},
-            locale="ru-RU"
-        )
-        page = context.new_page()
-
-        def on_response(resp):
-            try:
-                if "json" in (resp.headers.get("content-type") or "") and "/off" in resp.url:
-                    data = resp.json()
-                    if isinstance(data, list):
-                        captured["houses"].extend(data)
-                    elif isinstance(data, dict):
-                        if isinstance(data.get("houses"), list):
-                            captured["houses"].extend(data["houses"])
-                        if isinstance(data.get("items"), list):
-                            captured["houses"].extend(data["items"])
-                        if isinstance(data.get("blackouts"), dict):
-                            captured["blackouts"].update(data["blackouts"])
-            except Exception:
-                pass
-
-        page.on("response", on_response)
-        page.goto(base, wait_until="networkidle", timeout=60000)
-        page.wait_for_timeout(3000)
-
-        state = page.evaluate("""() => {
-            return window.__INITIAL_STATE__ || window.__NEXT_DATA__ || window.__NUXT__ || null;
-        }""")
-        browser.close()
-
-    if state and isinstance(state, dict):
-        return state
-    if captured["houses"]:
-        return {"houses": captured["houses"], "blackouts": captured["blackouts"]}
-    print("Warning: Playwright got empty state")
-    return {"api_houses": []}
-
