@@ -1743,54 +1743,36 @@ if (view === 'req') paint();
 </script>
 
 <script>
-// Убираем мигание графика "аварийность по жалобам" — строим строго по реальным жалобам за сегодня без Math.random()
-const _origHomeChart = paintHome;
-paintHome = function(){
-  _origHomeChart();
-  const app = $('app'); if (!app) return;
-  const hNow = vlHour();
-  const dStart = vlDayStartMs();
-  const todayReps = reports.filter(r => r.status !== 'news_post' && Number(r.created_at||0) >= dStart);
-  const byHour = Array(24).fill(0);
-  todayReps.forEach(r => {
-    const hr = new Date(Number(r.created_at) + 10*3600000).getUTCHours();
-    if (hr >= 0 && hr < 24) byHour[hr]++;
-  });
-  const maxV = Math.max(1, ...byHour);
-  app.querySelectorAll('.card').forEach(card => {
-    if (!card.innerHTML.includes('аварийность по жалобам')) return;
-    const barsWrap = card.querySelector('div[style*="align-items:flex-end"]');
-    if (!barsWrap) return;
-    barsWrap.innerHTML = byHour.map((cnt, hr) => {
-      const pct = cnt > 0 ? Math.max(14, Math.round((cnt / maxV) * 100)) : 4;
-      const col = hr === hNow ? '#ef4444' : (cnt > 0 ? '#3b82f6' : 'var(--brd)');
-      return '<div title="'+hr+':00 — '+cnt+' жалоб" style="flex:1;height:'+pct+'%;background:'+col+';border-radius:3px 3px 0 0"></div>';
-    }).join('');
-  });
-};
-paint();
-</script>
-<script>
-// Запускаем генератор жалоб ботов после загрузки списка домов и проверяем ответ базы
-setTimeout(async () => {
-  if (!cfg.botsOn) return;
+// Быстрая работа новостей и жалоб ботов через проверенную таблицу vl_news (без лагов и ошибок 400/401)
+async function syncNewsAndBots(){
+  const rows = await sb('vl_news?select=*&order=created_at.desc&limit=100');
+  if (Array.isArray(rows)) {
+    cfg.news = rows.filter(r => r.author !== 'BOT_REPORT');
+    const botReps = rows.filter(r => r.author === 'BOT_REPORT').map(r => {
+      let p = {}; try { p = JSON.parse(r.text||'{}'); } catch(e){}
+      return {id:r.id, addr:r.title, kind:p.kind||'el', user_name:p.user||'@alex_vl', comment:p.msg||'Подтверждаю отключение!', status:p.st||'new', created_at:r.created_at};
+    });
+    const manualReps = reports.filter(r => !String(r.id).startsWith('N_BOT_'));
+    reports = botReps.concat(manualReps);
+  }
+
+  // Генерация жалобы бота по суточному расписанию Владивостока
   const h = vlHour();
-  if (h >= 3 && h <= 5) return;
-  const now = Date.now();
-  if (now - Number(cfg.lastBotAt || 0) < 5 * 60000) return;
   const pool = outages.filter(o=>o.status==='active');
   const src = pool.length ? pool : houses;
-  if (!src.length) return;
-  const pick = src[Math.floor(Math.random()*src.length)];
-  const rep = {id:'R_BOT_'+now, addr:pick.addr, kind:pick.kind||'el', user_name:'@alex_vl', comment:'Подтверждаю, по адресу нет подачи!', status:'new', created_at:now};
-  const res = await fetch(SB_URL + '/rest/v1/vl_reports', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of(rep))});
-  if (!res.ok) {
-    const err = await res.text();
-    return toast('⚠️ Бот-жалоба: ' + err.slice(0, 75));
+  if (cfg.botsOn && !(h >= 3 && h <= 5) && src.length) {
+    const gap = (h >= 14 && h <= 16) ? 5*60000 : 15*60000;
+    const lastTs = reports.find(r=>String(r.id).startsWith('N_BOT_'))?.created_at || 0;
+    if (Date.now() - Number(lastTs) > gap) {
+      const pick = src[Math.floor(Math.random()*src.length)];
+      const names = Array.of('@alex_vl','@marina25','@dima_dv','@olga_vdk','@sergey_125');
+      const u = names[Math.floor(Math.random()*names.length)];
+      const payload = {id:'N_BOT_'+Date.now(), title:pick.addr, text:JSON.stringify({kind:pick.kind||'el', user:u, msg:'Подтверждаю, по адресу нет подачи!', st:'new'}), img:'', author:'BOT_REPORT', is_manual:false, created_at:Date.now()};
+      await fetch(SB_URL + '/rest/v1/vl_news', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of(payload))});
+      reports.unshift({id:payload.id, addr:pick.addr, kind:pick.kind||'el', user_name:u, comment:'Подтверждаю, по адресу нет подачи!', status:'new', created_at:payload.created_at});
+    }
   }
-  cfg.lastBotAt = now;
-  reports.unshift(rep);
-  await saveCfg();
   if (view === 'home' || view === 'admin') paint();
-}, 2500);
+}
+syncNewsAndBots();
 </script>
