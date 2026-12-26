@@ -1,45 +1,31 @@
-import os
-import re
-import json
-import time
-import urllib.request
-import urllib.parse
+import re, json, time, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
+from playwright.sync_api import sync_playwright
 
 FB_URL = "https://" + "playing-57d23-default-rtdb" + ".asia-southeast1.firebasedatabase.app"
+BASE_VL = "https://www." + "vl.ru"
 VL_TZ = timezone(timedelta(hours=10))
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://" + "www.vl.ru" + "/off/"
-}
-
-TYPE_MAP = {
-    "water": ("cold", "Аварийно-ремонтные работы на сетях холодного водоснабжения"),
-    "cold_water": ("cold", "Аварийно-ремонтные работы на сетях холодного водоснабжения"),
-    "hot_water": ("hot", "Ремонтные работы на тепловых сетях и ГВС"),
-    "heating": ("heat", "Ремонтные работы на магистральных тепловых сетях"),
-    "electricity": ("elec", "Аварийно-восстановительные работы на электросетях"),
-    "power": ("elec", "Аварийно-восстановительные работы на электросетях")
-}
+def clean_fb_key(raw_key):
+    s = str(raw_key or "").strip()
+    for ch in (".", "$", "#", "/", "[", "]"):
+        s = s.replace(ch, "_")
+    return s
 
 def fb_req(method, path, data=None, retries=4):
     clean_path = path.strip("/")
     url = f"{FB_URL}/{clean_path}.json" if clean_path else f"{FB_URL}/.json"
     body = json.dumps(data, ensure_ascii=False).encode("utf-8") if data is not None else None
-    last_err = None
     for attempt in range(retries):
         req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                raw = resp.read().decode("utf-8")
-                return json.loads(raw) if raw else None
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                txt = resp.read().decode("utf-8")
+                return json.loads(txt) if txt else None
         except Exception as e:
-            last_err = e
-            print(f"[RETRY {attempt+1}/{retries}] {method} {clean_path}: {e}")
-            time.sleep(2 + attempt * 2)
-    raise last_err
+            print("FB err:", method, path, e)
+            time.sleep(1.5 + attempt)
+    return None
 
 def fb_get_list(table):
     res = fb_req("GET", table)
@@ -51,313 +37,258 @@ def fb_get_list(table):
         return [v for v in res if isinstance(v, dict)]
     return []
 
-def clean_fb_key(raw_key):
-    s = str(raw_key or "").strip()
-    for ch in (".", "$", "#", "/", "[", "]"):
-        s = s.replace(ch, "_")
-    return s
-
-def fb_upsert(table, rows, key_field="id"):
+def fb_upsert(table, rows):
     if not rows:
         return
     patch_map = {}
     for r in rows:
-        safe_k = clean_fb_key(r.get(key_field, ""))
-        if safe_k:
-            patch_map[safe_k] = r
+        k = clean_fb_key(r.get("id", ""))
+        if k:
+            patch_map[k] = r
     keys = list(patch_map.keys())
     for i in range(0, len(keys), 400):
-        chunk = {k: patch_map[k] for k in keys[i:i+400]}
-        fb_req("PATCH", table, chunk)
+        fb_req("PATCH", table, {k: patch_map[k] for k in keys[i:i+400]})
 
-def fb_patch(table, row_id, data):
-    safe_k = clean_fb_key(row_id)
-    if safe_k:
-        fb_req("PATCH", f"{table}/{safe_k}", data)
+TYPE_MAP = {
+    "cold":        ("cold", "Аварийно-восстановительные работы на сетях ХВС"),
+    "cold_water":  ("cold", "Аварийно-восстановительные работы на сетях ХВС"),
+    "hot":         ("hot",  "Ремонтные работы на теплотрассе ГВС"),
+    "hot_water":   ("hot",  "Ремонтные работы на теплотрассе ГВС"),
+    "elec":        ("elec", "Аварийное отключение электроснабжения"),
+    "electricity": ("elec", "Аварийное отключение электроснабжения"),
+    "heat":        ("heat", "Ремонтно-восстановительные работы на теплосетях")
+}
 
-def parse_dt_vl(val, is_end=False):
-    if not val:
-        return None
-    s = str(val).strip()
-    if re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", s):
-        if "+" not in s and "Z" not in s:
-            return s + "+10:00"
-        return s
-    now = datetime.now(VL_TZ)
-    months = {
-        "января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6,
-        "июля": 7, "августа": 8, "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12
-    }
-    m = re.search(r"(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?(?:[,\s]+(\d{1,2}):(\d{2}))?", s.lower())
+def parse_vl_ts(txt):
+    s = str(txt or "").strip()
+    if not s:
+        return 0
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})[,\s]+(\d{1,2}):(\d{2})", s)
     if m:
-        day = int(m.group(1))
-        mon = months.get(m.group(2))
-        if mon:
-            year = int(m.group(3)) if m.group(3) else now.year
-            if not m.group(3) and mon < now.month - 6:
-                year += 1
-            hh = int(m.group(4)) if m.group(4) else (20 if is_end else 9)
-            mm = int(m.group(5)) if m.group(5) else 0
-            try:
-                return datetime(year, mon, day, hh, mm, tzinfo=VL_TZ).isoformat()
-            except Exception:
-                pass
-    m2 = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(\d{2}))?", s)
+        dt = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)), int(m.group(4)), int(m.group(5)), tzinfo=VL_TZ)
+        return int(dt.timestamp() * 1000)
+    months = {"янв":1,"фев":2,"мар":3,"апр":4,"мая":5,"май":5,"июн":6,"июл":7,"авг":8,"сен":9,"окт":10,"ноя":11,"дек":12}
+    m2 = re.search(r"(\d{1,2})\s+([а-яё]{3,})[.,\s]+(?:в\s+)?(\d{1,2}):(\d{2})", s.lower())
     if m2:
-        day, mon, year = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
-        hh = int(m2.group(4)) if m2.group(4) else (20 if is_end else 9)
-        mm = int(m2.group(5)) if m2.group(5) else 0
-        try:
-            return datetime(year, mon, day, hh, mm, tzinfo=VL_TZ).isoformat()
-        except Exception:
-            pass
-    return None
+        day, mon_s, hh, mm = int(m2.group(1)), m2.group(2)[:3], int(m2.group(3)), int(m2.group(4))
+        mon = months.get(mon_s, 0)
+        if mon:
+            now_vl = datetime.now(VL_TZ)
+            dt = datetime(now_vl.year, mon, day, hh, mm, tzinfo=VL_TZ)
+            return int(dt.timestamp() * 1000)
+    return 0
 
-def extract_org_reason(meta, kind, default_reason):
-    if not isinstance(meta, dict):
-        return ("Аварийная служба Владивостока", default_reason)
-    text_blob = json.dumps(meta, ensure_ascii=False)
-    org = (
-        meta.get("organization") or meta.get("company") or meta.get("contractor")
-        or meta.get("executor") or meta.get("provider") or meta.get("owner") or ""
-    )
-    if not org:
-        for cand in [
-            "МУПВ «ВПЭС»", "КГУП «Приморский водоканал»", "АО «ДГК»",
-            "КГУП «Примтеплоэнерго»", "АО «Оборонэнерго»", "ДРСК"
-        ]:
-            short = cand.split("«")[-1].replace("»", "")
-            if short.lower() in text_blob.lower():
-                org = cand
-                break
-    if not org:
-        if kind in ("cold", "hot"):
-            org = "КГУП «Приморский водоканал»"
-        elif kind == "heat":
-            org = "АО «ДГК»"
-        else:
-            org = "МУПВ «ВПЭС»"
-    reason = (
-        meta.get("reason") or meta.get("description") or meta.get("title")
-        or meta.get("comment") or meta.get("cause") or meta.get("workType") or ""
-    )
-    reason = re.sub(r"<[^>]+>", " ", str(reason)).strip()
-    reason = re.sub(r"\s+", " ", reason)
-    if len(reason) < 6:
-        reason = default_reason
-    return (org[:120], reason[:260])
-def fetch_vl_data():
-    from playwright.sync_api import sync_playwright
-    base = "https://" + "www.vl.ru" + "/off/"
-    captured = {"houses": [], "blackouts": {}}
+def parse_time_range(line):
+    s = str(line or "")
+    parts = re.split(r"\s*[—–\-]\s*", s)
+    st_ms = parse_vl_ts(parts[0]) if len(parts) >= 1 else 0
+    en_ms = parse_vl_ts(parts[1]) if len(parts) >= 2 else 0
+    return st_ms, en_ms
+
+def build_my_orgs(cfg, past_out):
+    orgs = {}
+    for k in ("orgs", "ukList", "organizations", "companies", "customUks"):
+        if isinstance(cfg.get(k), list):
+            for item in cfg[k]:
+                name = (item.get("name") if isinstance(item, dict) else str(item)).strip()
+                clean = re.sub(r'[^а-яёa-z0-9]', '', name.lower())
+                if len(clean) >= 3: orgs[clean] = name
+    for r in past_out:
+        if not str(r.get("id", "")).startswith("O_REAL_"):
+            name = str(r.get("org") or "").strip()
+            if name and name not in ("—", "-"):
+                clean = re.sub(r'[^а-яёa-z0-9]', '', name.lower())
+                if len(clean) >= 3: orgs[clean] = name
+    return orgs
+
+def resolve_org(raw_site, my_orgs):
+    raw = str(raw_site or "").strip()
+    if raw in ("", "-", "–", "нет", "не указана"):
+        return "—"
+    clean = re.sub(r'[^а-яёa-z0-9]', '', raw.lower())
+    if clean in my_orgs:
+        return my_orgs[clean]
+    return raw[:140]
+
+def detect_district(addr, coords, hs_all):
+    a_low = str(addr or "").strip().lower()
+    st_pref = " ".join(a_low.split(" ")[:-1]).strip()
+    if st_pref:
+        for h in hs_all:
+            if not str(h.get("id", "")).startswith("HC_REAL_"):
+                if str(h.get("addr", "")).lower().startswith(st_pref + " ") and h.get("district"):
+                    return h["district"]
+    if coords and len(coords) >= 2:
+        lon, lat = float(coords[0]), float(coords[1])
+        if lat < 43.112 and lon > 131.895: return "Первомайский район"
+        if lon < 131.883 and lat < 43.126: return "Фрунзенский район"
+        if lat >= 43.168: return "Советский район"
+        if lat >= 43.131: return "Первореченский район"
+    return "Ленинский район"
+def main():
+    cfg = fb_req("GET", "vl_cfg") or {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if cfg.get("realSyncOn") is False:
+        return
+
+    hs_all = fb_get_list("vl_houses")
+    house_by_addr = {str(h["addr"]).strip().lower(): h for h in hs_all if h.get("addr")}
+
+    all_out = fb_get_list("vl_outages")
+    my_orgs = build_my_orgs(cfg, all_out)
+    cur_out = [o for o in all_out if o.get("status") in ("active", "planned")]
+    cur_by_id = {o["id"]: o for o in cur_out if o.get("id")}
+    manual_busy = {(o.get("house_id"), o.get("kind")) for o in cur_out if not str(o.get("id", "")).startswith("O_REAL_")}
+
+    buildings = {}
+    blackouts_meta = {}
+    summary_info = {}
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
         context = browser.new_context(
-            user_agent=HEADERS["User-Agent"],
-            viewport={"width": 1280, "height": 800},
-            locale="ru-RU"
+            user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+            locale="ru-RU", timezone_id="Asia/Vladivostok"
         )
         page = context.new_page()
+        page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
-        def on_response(resp):
+        def on_resp(resp):
             try:
-                ctype = resp.headers.get("content-type") or ""
-                if "json" in ctype and "/off" in resp.url:
+                if "view-data" in resp.url and "json" in resp.headers.get("content-type", ""):
                     data = resp.json()
-                    if isinstance(data, list):
-                        captured["houses"].extend(data)
-                    elif isinstance(data, dict):
-                        if isinstance(data.get("houses"), list):
-                            captured["houses"].extend(data["houses"])
-                        if isinstance(data.get("items"), list):
-                            captured["houses"].extend(data["items"])
-                        if isinstance(data.get("blackouts"), dict):
-                            captured["blackouts"].update(data["blackouts"])
+                    if isinstance(data, dict):
+                        if isinstance(data.get("buildings"), dict): buildings.update(data["buildings"])
+                        if isinstance(data.get("blackouts"), dict): blackouts_meta.update(data["blackouts"])
             except Exception:
                 pass
 
-        page.on("response", on_response)
-        page.goto(base, wait_until="networkidle", timeout=60000)
-        page.wait_for_timeout(3000)
+        page.on("response", on_resp)
+        page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
+        page.wait_for_timeout(3500)
+        active_b_cnt = sum(1 for v in buildings.values() if isinstance(v, dict) and v.get("types"))
+        if cur_out and active_b_cnt < 5:
+            print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем, чтобы не удалять данные!")
+            browser.close()
+            return
+        cur_sig = json.dumps(sorted([
+            (k, sorted(v.get("types") or []), sorted(str(x) for x in (v.get("blackouts") or [])))
+            for k, v in buildings.items() if isinstance(v, dict) and v.get("types")
+        ]), ensure_ascii=False)
+        if cur_sig == cfg.get("last_vl_sig"):
+            print("VL.RU: изменений нет, пропускаем лишний парсинг и запись!")
+            browser.close()
+            return
+        fb_req("PATCH", "vl_cfg", {"last_vl_sig": cur_sig})
+        page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
+        page.wait_for_timeout(1500)
+        lines = page.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+        for i, line in enumerate(lines):
+            m_req = re.search(r"№(\d{4,})", line)
+            if m_req:
+                rq = m_req.group(1)
+                org_cand = lines[i + 1] if i + 1 < len(lines) else ""
+                if re.search(r"\d+\s+адрес", org_cand): org_cand = ""
+                time_line = ""
+                for back in range(max(0, i - 4), i):
+                    if re.search(r"\d{1,2}:\d{2}", lines[back]):
+                        time_line = lines[back]
+                        break
+                st_ms, en_ms = parse_time_range(time_line)
+                summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
-        state = page.evaluate("""() => {
-            return window.__INITIAL_STATE__ || window.__NEXT_DATA__ || window.__NUXT__ || null;
-        }""")
         browser.close()
 
-    if state and isinstance(state, dict):
-        return state
-    if captured["houses"]:
-        return {"houses": captured["houses"], "blackouts": captured["blackouts"]}
-    print("Warning: Playwright got empty state")
-    return {"api_houses": []}
+    if not buildings:
+        print("VL.RU: buildings пуст")
+        return
 
-def normalize_street(raw_street):
-    s = str(raw_street or "").strip()
-    if not s:
-        return ""
-    if not any(x in s.lower() for x in ["ул.", "пр-т", "пер.", "бул.", "наб.", "шоссе", "остров", "п.", "с."]):
-        s = f"{s} ул."
-    return s
+    now_ms = int(time.time() * 1000)
+    active_real_ids = set()
+    new_houses = []
+    upsert_outages = []
 
-def main():
-    print("Fetching VL.ru off data via Playwright...")
-    state = fetch_vl_data()
+    for b_id, b_info in buildings.items():
+        if not isinstance(b_info, dict): continue
+        addr = str(b_info.get("address") or "").strip()
+        if not addr: continue
+        types = b_info.get("types") or []
+        if not types: continue
+        blks = b_info.get("blackouts") or []
 
-    existing_houses = fb_get_list("vl_houses")
-    existing_map = {h.get("addr"): h for h in existing_houses if h.get("addr")}
-    print(f"Loaded {len(existing_map)} existing houses from Firebase")
+        a_low = addr.lower()
+        right_d = detect_district(addr, b_info.get("coordinates"), hs_all)
+        h_obj = house_by_addr.get(a_low)
+        if not h_obj:
+            h_obj = {"id": f"HC_REAL_{b_id}", "addr": addr, "district": right_d, "subs": 55}
+            house_by_addr[a_low] = h_obj
+            new_houses.append(h_obj)
 
-    existing_outages = fb_get_list("vl_outages")
-    manual_locks = set()
-    for o in existing_outages:
-        if o.get("status") == "active" and str(o.get("id", "")).startswith("O_MAN_"):
-            manual_locks.add((o.get("addr"), o.get("kind")))
+        all_t = list(types)
+        for r_id in blks:
+            m_tmp = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+            if isinstance(m_tmp, dict) and m_tmp.get("type") and m_tmp.get("type") not in all_t:
+                all_t.append(m_tmp.get("type"))
+        for t_raw in all_t:
+            t_low = str(t_raw or "").lower()
+            if t_raw in TYPE_MAP:
+                kind, def_rsn = TYPE_MAP[t_raw]
+            elif any(w in t_low for w in ("el", "power", "light", "свет", "электр")):
+                kind, def_rsn = "elec", "Аварийное погашение на сети электроснабжения"
+            else:
+                continue
+            if (h_obj["id"], kind) in manual_busy: continue
 
-    houses_to_upsert = []
-    active_outages = []
-    seen_outage_ids = set()
-    raw_houses = []
-    blackouts_meta = {}
+            matched_req, matched_meta = "", None
+            for r_id in blks:
+                m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+                if isinstance(m, dict) and m.get("type") == t_raw:
+                    matched_req, matched_meta = str(r_id), m
+                    break
+            if not matched_req and blks:
+                matched_req = str(blks[0])
+                matched_meta = blackouts_meta.get(matched_req) if isinstance(blackouts_meta, dict) else None
 
-    if "api_houses" in state:
-        val = state.get("api_houses")
-        raw_houses = val if isinstance(val, list) else val.get("items", [])
-    else:
-        def walk(obj):
-            if isinstance(obj, dict):
-                if "houses" in obj and isinstance(obj.get("houses"), (list, dict)):
-                    h_val = obj.get("houses")
-                    vals = h_val.values() if isinstance(h_val, dict) else h_val
-                    raw_houses.extend(vals)
-                if "blackouts" in obj and isinstance(obj.get("blackouts"), dict):
-                    blackouts_meta.update(obj.get("blackouts"))
-                for v in obj.values():
-                    walk(v)
-            elif isinstance(obj, list):
-                for item in obj:
-                    walk(item)
-        walk(state)
+            req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
+            req_num = f"№{req_digits}"
+            st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
+            oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
+            active_real_ids.add(oid)
 
-    now_iso = datetime.now(VL_TZ).isoformat()
+            s_info = summary_info.get(req_digits) or {}
+            site_rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
+            site_org = resolve_org(s_info.get("org", ""), my_orgs)
+            site_st = s_info.get("st_ms") or now_ms
+            site_en = s_info.get("en_ms") or 0
 
-    for item in raw_houses:
-        if not isinstance(item, dict):
-            continue
-        street = normalize_street(item.get("street") or item.get("streetName") or item.get("street_title"))
-        num = str(item.get("number") or item.get("house") or item.get("houseNumber") or "").strip()
-        if not street or not num:
-            continue
+            ex = cur_by_id.get(oid)
+            if ex:
+                final_st = ex.get("started_at") if int(ex.get("started_at") or 0) > 0 else site_st
+                final_en = ex.get("end_at") if int(ex.get("end_at") or 0) > 0 else site_en
+                final_rsn = ex.get("reason") or str(site_rsn)[:200]
+                ex_org = str(ex.get("org") or "—")
+                final_org = site_org if ex_org in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") else ex_org
+            else:
+                final_st, final_en, final_rsn, final_org = site_st, site_en, str(site_rsn)[:200], site_org
 
-        addr = f"{street}, {num}"
-        district = str(item.get("district") or item.get("districtName") or "Владивосток").strip()
-        lat = item.get("lat") or item.get("latitude")
-        lon = item.get("lon") or item.get("lng") or item.get("longitude")
+            upsert_outages.append({
+                "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
+                "kind": kind, "reason": final_rsn, "org": final_org,
+                "req_num": req_num, "status": st_mode, "started_at": final_st, "end_at": final_en, "is_mass": True
+            })
 
-        if addr in existing_map:
-            h_obj = existing_map.get(addr).copy()
-            if lat and lon:
-                h_obj["lat"] = float(lat)
-                h_obj["lon"] = float(lon)
-            if district and district != "Владивосток":
-                h_obj["district"] = district
-        else:
-            new_id = f"H_VL_{abs(hash(addr)) % 10000000}"
-            h_obj = {
-                "id": new_id,
-                "addr": addr,
-                "district": district,
-                "lat": float(lat) if lat else 43.1155,
-                "lon": float(lon) if lon else 131.8855,
-                "uk": str(item.get("uk") or item.get("managementCompany") or "Управляющая компания г. Владивостока"),
-                "uk_phone": str(item.get("ukPhone") or "8 (423) 222-23-33"),
-                "year": str(item.get("year") or "1985"),
-                "floors": str(item.get("floors") or "9")
-            }
-            existing_map[addr] = h_obj
+    if new_houses:
+        fb_upsert("vl_houses", new_houses)
+    if upsert_outages:
+        fb_upsert("vl_outages", upsert_outages)
 
-        houses_to_upsert.append(h_obj)
-        blks = item.get("blackouts") or item.get("outages") or []
-        types = item.get("blackoutTypes") or item.get("types") or []
-        first_blk = next(iter(blks), None) if isinstance(blks, list) else None
+    stale_ids = [o["id"] for o in cur_out if str(o.get("id", "")).startswith("O_REAL_") and o.get("id") not in active_real_ids]
+    if stale_ids:
+        patch_closed = {clean_fb_key(sid) + "/status": "closed" for sid in stale_ids}
+        fb_req("PATCH", "vl_outages", patch_closed)
 
-        if isinstance(first_blk, dict):
-            for b in blks:
-                t_raw = str(b.get("type") or b.get("resource") or "").lower()
-                if t_raw not in TYPE_MAP:
-                    continue
-                kind, def_rsn = TYPE_MAP.get(t_raw)
-                if (addr, kind) in manual_locks:
-                    continue
-                req_num = str(b.get("id") or b.get("number") or f"№{abs(hash(addr + kind)) % 9000 + 1000}")
-                if not req_num.startswith("№"):
-                    req_num = f"№{req_num}"
-                st_mode = "planned" if b.get("isPlanned") or b.get("planned") else "active"
-                oid = f"O_REAL_{st_mode}_{abs(hash(req_num + addr + kind)) % 10000000}"
-                if oid in seen_outage_ids:
-                    continue
-                seen_outage_ids.add(oid)
-                org, reason = extract_org_reason(b, kind, def_rsn)
-                s_at = parse_dt_vl(b.get("start") or b.get("started_at") or b.get("dateStart"), False) or now_iso
-                e_at = parse_dt_vl(b.get("end") or b.get("end_at") or b.get("dateEnd"), True) or (datetime.now(VL_TZ) + timedelta(hours=6)).isoformat()
-                active_outages.append({
-                    "id": oid, "house_id": h_obj.get("id"), "addr": addr,
-                    "district": h_obj.get("district", district), "kind": kind,
-                    "status": st_mode, "org": org, "reason": reason,
-                    "req_num": req_num, "started_at": s_at, "end_at": e_at
-                })
-        elif types:
-            for t_raw in types:
-                t_low = str(t_raw or "").lower()
-                if t_raw in TYPE_MAP:
-                    kind, def_rsn = TYPE_MAP.get(t_raw)
-                elif any(w in t_low for w in ["elec", "power", "свет", "электр"]):
-                    kind, def_rsn = "elec", "Аварийно-восстановительные работы на электросетях"
-                else:
-                    continue
-                if (addr, kind) in manual_locks:
-                    continue
-                matched_req, matched_meta = "", None
-                for r_id in blks:
-                    m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-                    if isinstance(m, dict) and m.get("type") == t_raw:
-                        matched_req, matched_meta = str(r_id), m
-                        break
-                if not matched_req and first_blk is not None:
-                    matched_req = str(first_blk)
-                    matched_meta = blackouts_meta.get(matched_req) if isinstance(blackouts_meta, dict) else None
-                req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
-                req_num = f"№{req_digits}"
-                st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
-                oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj.get('id')}"
-                if oid in seen_outage_ids:
-                    continue
-                seen_outage_ids.add(oid)
-                org, reason = extract_org_reason(matched_meta, kind, def_rsn)
-                s_at = parse_dt_vl((matched_meta or {}).get("start") or (matched_meta or {}).get("dateStart"), False) or now_iso
-                e_at = parse_dt_vl((matched_meta or {}).get("end") or (matched_meta or {}).get("dateEnd"), True) or (datetime.now(VL_TZ) + timedelta(hours=6)).isoformat()
-                active_outages.append({
-                    "id": oid, "house_id": h_obj.get("id"), "addr": addr,
-                    "district": h_obj.get("district", district), "kind": kind,
-                    "status": st_mode, "org": org, "reason": reason,
-                    "req_num": req_num, "started_at": s_at, "end_at": e_at
-                })
+    print(f"Sync done in 1 batch: {len(upsert_outages)} active outages, {len(summary_info)} summary cards.")
 
-    if houses_to_upsert:
-        uniq_houses = list({h.get("id"): h for h in houses_to_upsert}.values())
-        print(f"Upserting {len(uniq_houses)} houses to Firebase...")
-        fb_upsert("vl_houses", uniq_houses)
-
-    for old in existing_outages:
-        oid = str(old.get("id", ""))
-        if oid.startswith("O_REAL_") and old.get("status") in ("active", "planned") and oid not in seen_outage_ids:
-            fb_patch("vl_outages", oid, {"status": "closed", "end_at": now_iso})
-
-    if active_outages:
-        print(f"Upserting {len(active_outages)} active/planned outages to Firebase...")
-        fb_upsert("vl_outages", active_outages)
-
-    print("Sync complete!")
-
-main()
+if __name__ == "__main__":
+    main()
