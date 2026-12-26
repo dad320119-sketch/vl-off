@@ -152,16 +152,29 @@ def fetch_vl_data():
     with urllib.request.urlopen(req, timeout=30) as resp:
         html = resp.read().decode("utf-8", errors="ignore")
 
-    m = re.search(r"window\.(\w+INITIAL_STATE\w+)\s*=\s*(\{.*?\});\s*</script>", html, re.S)
-    if m:
-        return json.loads(m.group(2))
-    m2 = re.search(r"id=\"\w+NEXT_DATA\w+\"[^>]*>(\{.*?\})</script>", html, re.S)
-    if m2:
-        return json.loads(m2.group(1))
+    for pat in [
+        r"window\.(\w+INITIAL_STATE\w+)\s*=\s*(\{.*?\});\s*</script>",
+        r"id=\"\w+NEXT_DATA\w+\"[^>]*>(\{.*?\})</script>",
+        r"window\.(\w+NUXT\w+)\s*=\s*(\{.*?\});\s*</script>"
+    ]:
+        m = re.search(pat, html, re.S)
+        if m:
+            raw_json = m.group(2) if m.lastindex == 2 else m.group(1)
+            try:
+                return json.loads(raw_json)
+            except Exception:
+                pass
 
-    api_req = urllib.request.Request(base + "/api/v1/houses", headers=HEADERS)
-    with urllib.request.urlopen(api_req, timeout=30) as resp:
-        return {"api_houses": json.loads(resp.read().decode("utf-8"))}
+    for script_body in re.findall(r"<script[^>]*>(.*?)</script>", html, re.S):
+        if "blackouts" in script_body or "houses" in script_body:
+            for cand in re.findall(r"(\{.*\})", script_body, re.S):
+                try:
+                    return json.loads(cand)
+                except Exception:
+                    pass
+
+    print("Warning: JSON state not found in HTML, html len =", len(html))
+    return {"api_houses": []}
 
 def normalize_street(raw_street):
     s = str(raw_street or "").strip()
