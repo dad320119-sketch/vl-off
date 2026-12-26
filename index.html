@@ -1700,7 +1700,67 @@ function paintProfile() {
   L.push('</div>');
   return L.join("");
 }
+window.alert = function(msg) {
+  let box = document.getElementById("tau-modal");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "tau-modal";
+    box.style.cssText = "position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px";
+    document.body.appendChild(box);
+  }
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:360px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.35)">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:8px">ТАУ·ОТКЛЮЧЕНИЯ</div>' +
+    '<div style="font-size:14px;line-height:1.45;white-space:pre-line;margin-bottom:14px">' + esc(msg) + '</div>' +
+    '<button class="btn pri" style="width:100%" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Понятно</button></div>';
+  box.style.display = "flex";
+};
 
+const _origPaintProfile = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfile();
+  html = html.replace(/<div class="sw-row"><span>🌐 Реальный парсер VL\.RU:<\/span>[\s\S]*?<\/div><\/div>/, "");
+  return html;
+};
+
+render();
+document.getElementById("nav-list").onclick = function() {
+  ST.sumKind = "all";
+  ST.sumOrg = "all";
+  go("list", "now");
+};
+if (ST.page === "list") {
+  ST.sumKind = "all";
+  ST.sumOrg = "all";
+  render();
+}
+const _origPaintList = paintList;
+paintList = function() {
+  let html = _origPaintList();
+  if (ST.sumView !== "addr") return html;
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  const card = div.firstElementChild;
+  if (!card) return html;
+  const rows = Array.from(card.querySelectorAll("div")).filter(d => d.style.padding === "3px 0px" && d.querySelector("b"));
+  const byStreet = new Map();
+  rows.forEach(r => {
+    const full = r.querySelector("b").textContent.trim();
+    const m = full.match(/^(.+?)\s+(\d+[а-яА-Яa-zA-Z0-9\/\-]*)$/);
+    const st = m ? m[1] : full;
+    const num = m ? m[2] : "";
+    const clickAttr = r.querySelector(".ulink")?.getAttribute("onclick") || "";
+    if (!byStreet.has(st)) byStreet.set(st, { parent: r.parentElement, firstRow: r, items: [] });
+    if (num) byStreet.get(st).items.push({ num, clickAttr });
+    if (r !== byStreet.get(st).firstRow) r.remove();
+  });
+  byStreet.forEach((info, st) => {
+    if (!info.items.length) return;
+    info.items.sort((a, b) => a.num.localeCompare(b.num, "ru", { numeric: true }));
+    const links = info.items.map(it => it.clickAttr ? '<span class="ulink" onclick="' + it.clickAttr + '">' + esc(it.num) + '</span>' : esc(it.num)).join(", ");
+    info.firstRow.innerHTML = '<b>' + esc(st) + '</b> ' + links;
+  });
+  return div.innerHTML;
+};
 render();
 </script>
 </body>
