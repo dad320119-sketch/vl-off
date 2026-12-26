@@ -1770,3 +1770,27 @@ paintHome = function(){
 };
 paint();
 </script>
+<script>
+// Запускаем генератор жалоб ботов после загрузки списка домов и проверяем ответ базы
+setTimeout(async () => {
+  if (!cfg.botsOn) return;
+  const h = vlHour();
+  if (h >= 3 && h <= 5) return;
+  const now = Date.now();
+  if (now - Number(cfg.lastBotAt || 0) < 5 * 60000) return;
+  const pool = outages.filter(o=>o.status==='active');
+  const src = pool.length ? pool : houses;
+  if (!src.length) return;
+  const pick = src[Math.floor(Math.random()*src.length)];
+  const rep = {id:'R_BOT_'+now, addr:pick.addr, kind:pick.kind||'el', user_name:'@alex_vl', comment:'Подтверждаю, по адресу нет подачи!', status:'new', created_at:now};
+  const res = await fetch(SB_URL + '/rest/v1/vl_reports', {method:'POST', headers:H_SB, body:JSON.stringify(Array.of(rep))});
+  if (!res.ok) {
+    const err = await res.text();
+    return toast('⚠️ Бот-жалоба: ' + err.slice(0, 75));
+  }
+  cfg.lastBotAt = now;
+  reports.unshift(rep);
+  await saveCfg();
+  if (view === 'home' || view === 'admin') paint();
+}, 2500);
+</script>
