@@ -344,3 +344,49 @@ def main():
     print("Sync complete!")
 
 main()
+def fetch_vl_data():
+    from playwright.sync_api import sync_playwright
+    base = "https://" + "www.vl.ru" + "/off/"
+    captured = {"houses": [], "blackouts": {}}
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=HEADERS["User-Agent"],
+            viewport={"width": 1280, "height": 800},
+            locale="ru-RU"
+        )
+        page = context.new_page()
+
+        def on_response(resp):
+            try:
+                if "json" in (resp.headers.get("content-type") or "") and "/off" in resp.url:
+                    data = resp.json()
+                    if isinstance(data, list):
+                        captured["houses"].extend(data)
+                    elif isinstance(data, dict):
+                        if isinstance(data.get("houses"), list):
+                            captured["houses"].extend(data["houses"])
+                        if isinstance(data.get("items"), list):
+                            captured["houses"].extend(data["items"])
+                        if isinstance(data.get("blackouts"), dict):
+                            captured["blackouts"].update(data["blackouts"])
+            except Exception:
+                pass
+
+        page.on("response", on_response)
+        page.goto(base, wait_until="networkidle", timeout=60000)
+        page.wait_for_timeout(3000)
+
+        state = page.evaluate("""() => {
+            return window.__INITIAL_STATE__ || window.__NEXT_DATA__ || window.__NUXT__ || null;
+        }""")
+        browser.close()
+
+    if state and isinstance(state, dict):
+        return state
+    if captured["houses"]:
+        return {"houses": captured["houses"], "blackouts": captured["blackouts"]}
+    print("Warning: Playwright got empty state")
+    return {"api_houses": []}
+
