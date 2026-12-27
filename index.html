@@ -2307,6 +2307,113 @@ paintHouse = function(hid) {
 };
 
 render();
+getTileColorStyle = function(n) {
+  if (n === 0)  return "background:var(--ok-bg);border-color:rgba(22,163,74,.45)";
+  if (n >= 500) return "background:rgba(220,38,38,.25);border-color:#dc2626";
+  if (n >= 150) return "background:rgba(234,88,12,.22);border-color:#ea580c";
+  if (n >= 30)  return "background:rgba(245,158,11,.20);border-color:#f59e0b";
+  return "background:rgba(132,204,22,.16);border-color:#84cc16";
+};
+
+paintList = function() {
+  if (!ST.selDate) ST.selDate = vlTodayStr();
+  let base = [];
+  if (ST.subTab === "planned") {
+    base = ST.outages.filter(o => o.status === "planned");
+  } else if (ST.subTab === "now") {
+    base = ST.outages.filter(o => o.status === "active");
+  } else {
+    base = ST.outages.filter(o => isSameVlDay(o.started_at) || (ST.selDate === vlTodayStr() && o.status === "active"));
+  }
+
+  const orgs = Array.from(new Set(base.map(o => String(o.org || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru"));
+  if (ST.sumOrg !== "all" && !orgs.includes(ST.sumOrg)) ST.sumOrg = "all";
+
+  const items = base.filter(o => {
+    if (ST.sumKind !== "all" && normKind(o.kind) !== ST.sumKind) return false;
+    if (ST.sumOrg !== "all" && String(o.org || "").trim() !== ST.sumOrg) return false;
+    return true;
+  });
+
+  const uniqRows = Array.from(new Map(items.map(o => [o.addr, o])).values());
+  const byReq = {};
+  items.forEach(o => { const k = o.req_num || o.id; if (!byReq[k]) byReq[k] = []; byReq[k].push(o); });
+  const reqEntries = Object.entries(byReq);
+
+  const L = ['<div class="card">'];
+  L.push('<div class="tabs"><span class="ulink" onclick="go(\'home\')" style="margin-right:8px;align-self:center">← к общей сводке</span>');
+  L.push('<button class="tab ' + (ST.subTab === "today" ? "act" : "") + '" onclick="go(\'list\',\'today\')">за дату</button>');
+  L.push('<button class="tab ' + (ST.subTab === "now" ? "act" : "") + '" onclick="go(\'list\',\'now\')">сейчас</button>');
+  L.push('<button class="tab ' + (ST.subTab === "planned" ? "act" : "") + '" onclick="go(\'list\',\'planned\')">плановые</button></div>');
+  if (ST.subTab === "today") L.push('<input type="date" class="inp" style="margin-bottom:10px" value="' + esc(ST.selDate) + '" onchange="ST.selDate=this.value;render()">');
+
+  L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumOrg=this.value;render()">');
+  L.push('<option value="all"' + (ST.sumOrg === "all" ? " selected" : "") + '>По всем организациям</option>');
+  orgs.forEach(og => L.push('<option value="' + esc(og) + '"' + (ST.sumOrg === og ? " selected" : "") + '>' + esc(og) + '</option>'));
+  L.push('</select>');
+  L.push('<select class="inp" style="flex:1;min-width:140px;padding:7px 9px;font-size:12px" onchange="ST.sumKind=this.value;render()">');
+  [["all", "Все услуги"], ["cold", "нет холодной воды"], ["hot", "нет горячей воды"], ["el", "нет электричества"], ["heat", "нет отопления"]].forEach(([k, lb]) => {
+    L.push('<option value="' + k + '"' + (ST.sumKind === k ? " selected" : "") + '>' + lb + '</option>');
+  });
+  L.push('</select></div>');
+
+  L.push('<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">');
+  L.push('<div class="tabs" style="margin:0">');
+  L.push('<button class="tab ' + (ST.sumView === "addr" ? "act" : "") + '" onclick="ST.sumView=\'addr\';render()">' + uniqRows.length + ' адресов</button>');
+  L.push('<button class="tab ' + (ST.sumView === "req" ? "act" : "") + '" onclick="ST.sumView=\'req\';render()">' + reqEntries.length + ' отключений</button></div>');
+  if (ST.sumView === "req") {
+    L.push('<div class="sub" style="display:flex;gap:8px;align-items:center"><span>сверху:</span>');
+    [["fresh", "свежие"], ["big", "большие"], ["long", "долгие"]].forEach(([sid, slb]) => {
+      L.push('<span class="ulink" style="' + (ST.sumSort === sid ? "font-weight:800;color:var(--text);border:none" : "") + '" onclick="ST.sumSort=\'' + sid + '\';render()">' + slb + '</span>');
+    });
+    L.push('</div>');
+  }
+  L.push('</div>');
+
+  if (ST.sumView === "addr") {
+    L.push(renderGroupedAddresses(groupByDistrictAndStreet(uniqRows), false));
+  } else {
+    reqEntries.sort((a, b) => {
+      const fa = a[1][0], fb = b[1][0];
+      if (ST.sumSort === "big") return b[1].length - a[1].length;
+      if (ST.sumSort === "long") return (new Date(fb.end_at || 0) - new Date(fb.started_at || 0)) - (new Date(fa.end_at || 0) - new Date(fa.started_at || 0));
+      return new Date(fb.started_at || 0) - new Date(fa.started_at || 0);
+    });
+    if (!reqEntries.length) L.push('<div class="sub">Отключений по выбранным фильтрам нет</div>');
+    reqEntries.forEach(([rnum, arr]) => {
+      const f = arr[0];
+      const addrSet = new Set(arr.map(x => x.addr));
+      const repCnt = ST.reports.filter(r => r.status !== "comment" && addrSet.has(r.addr)).length;
+      L.push('<div class="row-item" onclick="go(\'req\',\'' + esc(rnum) + '\')">');
+      L.push('<div style="font-weight:700;margin-bottom:4px">' + (RES[f.kind]?.ico || "🔸") + ' ' + (RES[f.kind]?.name.toLowerCase() || f.kind) + '</div>');
+      L.push('<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700"><span>' + fmtShortRu(f.started_at) + ' — ' + fmtShortRu(f.end_at) + '</span><span>' + fmtDurRu(f.started_at, f.end_at) + '</span><span>' + addrSet.size + ' адресов</span></div>');
+      L.push('<div class="sub" style="margin-top:3px">' + (repCnt ? repCnt + ' жалоб' : 'нет жалоб') + '</div>');
+      L.push('<div style="margin-top:5px">' + esc(f.reason) + ' (<span class="ulink">' + esc(rnum) + '</span>)</div>');
+      L.push('<div class="sub" style="margin-top:3px">' + esc(f.org) + '</div></div>');
+    });
+  }
+  L.push('</div>');
+  return L.join("");
+};
+
+const _origProfSnow = paintProfile;
+paintProfile = function() {
+  let html = _origProfSnow();
+  if (ST.cfg.hideSnowBtn) {
+    html = html.replace(/<button class="btn sm sec" onclick="toggleSnow\(\)">[\s\S]*?<\/button>/, "");
+  }
+  if (ST.me && ST.me.login === "@Developer") {
+    const ctrl = '<div class="sw-row"><span>❄️ Кнопка снега на сайте:</span><div style="display:flex;gap:6px">' +
+      '<button class="btn sm ' + (!ST.cfg.hideSnowBtn ? "ok" : "sec") + '" onclick="ST.cfg.hideSnowBtn=false;fbPut(\'vl_cfg/hideSnowBtn\',false);render()">✓ Показывать</button>' +
+      '<button class="btn sm ' + (ST.cfg.hideSnowBtn ? "bad" : "sec") + '" onclick="ST.cfg.hideSnowBtn=true;ST.cfg.snow=false;fbPatch(\'vl_cfg\',{hideSnowBtn:true,snow:false});initSnow();render()">🚫 Убрать с сервера</button></div></div>';
+    html = html.replace('<span>🌡️ Сезон отопления:</span>', ctrl + '<span>🌡️ Сезон отопления:</span>');
+  }
+  return html;
+};
+
+if (ST.cfg.hideSnowBtn) { ST.cfg.snow = false; initSnow(); }
+render();
 
 </script>
 </body>
