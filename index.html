@@ -1404,6 +1404,33 @@ fmtShortRu = function(iso) {
 };
 
 render();
+async function checkPing() {
+  const btn = document.getElementById("ping-btn");
+  if (btn) btn.textContent = "⏳ ...";
+  const t0 = performance.now();
+  try {
+    await fetch(`${FB_URL}/vl_cfg/heatingSeason.json?t=${Date.now()}`, { cache: "no-store" });
+    const ms = Math.round(performance.now() - t0);
+    if (btn) btn.textContent = `📡 ${ms} мс`;
+    const qual = ms < 120 ? "отличный (быстрый отклик)" : ms < 300 ? "хороший" : "повышенный";
+    alert(`Задержка до сервера Firebase: ${ms} мс\nСтатус соединения: ${qual}`);
+  } catch (e) {
+    if (btn) btn.textContent = "📡 Офлайн";
+    alert("Сервер недоступен (нет соединения с интернетом)");
+  }
+}
+
+(function addPingBtn() {
+  const hdr = document.querySelector(".hdr-btns");
+  if (!hdr || document.getElementById("ping-btn")) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = "ping-btn";
+  b.className = "ibtn";
+  b.textContent = "📡 Пинг";
+  b.onclick = checkPing;
+  hdr.insertBefore(b, hdr.firstChild);
+})();
 
 </script>
 </body>
