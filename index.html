@@ -1565,6 +1565,39 @@ paintHouse = function(hid) {
 };
 
 render();
+const _origPaintHouseAllHist = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseAllHist(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  const allHist = ST.outages
+    .filter(o => o.addr === h.addr && (ST.histFilter === "all" || o.kind === ST.histFilter))
+    .sort((a, b) => new Date(b.started_at || 0) - new Date(a.started_at || 0));
+
+  const rows = [];
+  if (!allHist.length) {
+    rows.push('<div class="sub">Записей об отключениях по этому дому пока нет</div>');
+  } else {
+    allHist.forEach(o => {
+      rows.push('<div class="row-item" onclick="go(\'req\',\'' + esc(o.req_num) + '\')"><div style="display:flex;justify-content:space-between">');
+      rows.push('<b>' + (RES[o.kind]?.ico || "") + ' ' + (RES[o.kind]?.name || o.kind) + '</b>');
+      rows.push('<span class="pill ' + (o.status === "active" ? "warn" : o.status === "planned" ? "plan" : "ok") + '">' + (o.status === "active" ? "Активно" : o.status === "planned" ? "Плановое" : "Завершено") + '</span></div>');
+      rows.push('<div class="sub" style="margin-top:3px">' + esc(o.reason || "Работы на сетях") + '</div>');
+      rows.push('<div class="sub" style="margin-top:3px;font-size:11px">' + fmtTime(o.started_at) + ' — ' + fmtTime(o.end_at) + ' · <span class="ulink">' + esc(o.req_num) + '</span></div></div>');
+    });
+  }
+
+  html = html.replace(/<div class="card"><div class="ctitle"><span>📜 История отключений[\s\S]*?<\/div><div class="card"><div class="ctitle"><span>💬 Комментарии жильцов/, function(match) {
+    const tabsEnd = match.indexOf('</div>', match.indexOf('<div class="tabs">')) + 6;
+    const head = match.slice(0, tabsEnd).replace(/📜 История отключений[^<]*/, '📜 История отключений (' + allHist.length + ')');
+    return head + rows.join("") + '</div><div class="card"><div class="ctitle"><span>💬 Комментарии жильцов';
+  });
+
+  return html;
+};
+
+render();
 
 </script>
 </body>
