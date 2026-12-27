@@ -1485,6 +1485,26 @@ getTileColorStyle = function(n) {
   return "background:var(--ok-bg);border-color:rgba(22,163,74,.45)";
 };
 render();
+function autoCloseExpired() {
+  const nowMs = Date.now();
+  ST.outages.forEach(o => {
+    if ((o.status === "active" || o.status === "planned") && !o.unknown_end && o.end_at) {
+      const endMs = new Date(o.end_at).getTime();
+      if (endMs > 0 && endMs <= nowMs) {
+        o.status = "closed";
+        fbPatch("vl_outages/" + cleanKey(o.id), { status: "closed" });
+      }
+    }
+  });
+}
+
+const _origRenderExp = render;
+render = function() {
+  autoCloseExpired();
+  return _origRenderExp();
+};
+
+render();
 
 </script>
 </body>
