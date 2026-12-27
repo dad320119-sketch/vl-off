@@ -2278,25 +2278,6 @@ renderGroupedAddresses = function(byDist, allowCloseBtn) {
   return _origGroupedBase(byDist, allowCloseBtn);
 };
 
-const _origPaintListClean = paintList;
-paintList = function() {
-  if (!ST.selDate) ST.selDate = vlTodayStr();
-  let html = _origPaintListClean();
-  if (ST.subTab === "today") {
-    const dayRows = ST.outages.filter(o => {
-      if (ST.sumKind !== "all" && normKind(o.kind) !== ST.sumKind) return false;
-      if (ST.sumOrg !== "all" && o.org !== ST.sumOrg) return false;
-      return isSameVlDay(o.started_at) || (ST.selDate === vlTodayStr() && o.status === "active");
-    });
-    if (ST.sumView === "addr") {
-      const uniq = Array.from(new Map(dayRows.map(o => [o.addr, o])).values());
-      const cleanBlock = renderGroupedAddresses(groupByDistrictAndStreet(uniq), false);
-      html = html.replace(/<div style="margin-top:14px[\s\S]*?<\/div><\/div>$/, cleanBlock + "</div>");
-    }
-  }
-  return html;
-};
-
 const _origPaintHouseClean = paintHouse;
 paintHouse = function(hid) {
   const realOutages = ST.outages;
@@ -2306,16 +2287,16 @@ paintHouse = function(hid) {
   return html;
 };
 
-render();
-getTileColorStyle = function(n) {
-  if (n === 0)  return "background:var(--ok-bg);border-color:rgba(22,163,74,.45)";
-  if (n >= 500) return "background:rgba(220,38,38,.25);border-color:#dc2626";
-  if (n >= 150) return "background:rgba(234,88,12,.22);border-color:#ea580c";
-  if (n >= 30)  return "background:rgba(245,158,11,.20);border-color:#f59e0b";
-  return "background:rgba(132,204,22,.16);border-color:#84cc16";
+const _origSyncCloudClean = syncCloud;
+syncCloud = async function(manual) {
+  await _origSyncCloudClean(manual);
+  normalizeAllOutages();
+  filterFreshReports();
+  render();
 };
 
-paintList = function() {
+  paintList = function() {
+  normalizeAllOutages();
   if (!ST.selDate) ST.selDate = vlTodayStr();
   let base = [];
   if (ST.subTab === "planned") {
@@ -2327,8 +2308,6 @@ paintList = function() {
   }
 
   const orgs = Array.from(new Set(base.map(o => String(o.org || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru"));
-  if (ST.sumOrg !== "all" && !orgs.includes(ST.sumOrg)) ST.sumOrg = "all";
-
   const items = base.filter(o => {
     if (ST.sumKind !== "all" && normKind(o.kind) !== ST.sumKind) return false;
     if (ST.sumOrg !== "all" && String(o.org || "").trim() !== ST.sumOrg) return false;
@@ -2337,14 +2316,18 @@ paintList = function() {
 
   const uniqRows = Array.from(new Map(items.map(o => [o.addr, o])).values());
   const byReq = {};
-  items.forEach(o => { const k = o.req_num || o.id; if (!byReq[k]) byReq[k] = []; byReq[k].push(o); });
+  items.forEach(o => {
+    const k = o.req_num || o.id;
+    if (!byReq[k]) byReq[k] = [];
+    byReq[k].push(o);
+  });
   const reqEntries = Object.entries(byReq);
 
   const L = ['<div class="card">'];
   L.push('<div class="tabs"><span class="ulink" onclick="go(\'home\')" style="margin-right:8px;align-self:center">← к общей сводке</span>');
-  L.push('<button class="tab ' + (ST.subTab === "today" ? "act" : "") + '" onclick="go(\'list\',\'today\')">за дату</button>');
-  L.push('<button class="tab ' + (ST.subTab === "now" ? "act" : "") + '" onclick="go(\'list\',\'now\')">сейчас</button>');
-  L.push('<button class="tab ' + (ST.subTab === "planned" ? "act" : "") + '" onclick="go(\'list\',\'planned\')">плановые</button></div>');
+  L.push('<button type="button" class="tab ' + (ST.subTab === "today" ? "act" : "") + '" onclick="ST.subTab=\'today\';render()">за дату</button>');
+  L.push('<button type="button" class="tab ' + (ST.subTab === "now" ? "act" : "") + '" onclick="ST.subTab=\'now\';render()">сейчас</button>');
+  L.push('<button type="button" class="tab ' + (ST.subTab === "planned" ? "act" : "") + '" onclick="ST.subTab=\'planned\';render()">плановые</button></div>');
   if (ST.subTab === "today") L.push('<input type="date" class="inp" style="margin-bottom:10px" value="' + esc(ST.selDate) + '" onchange="ST.selDate=this.value;render()">');
 
   L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">');
@@ -2360,8 +2343,8 @@ paintList = function() {
 
   L.push('<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">');
   L.push('<div class="tabs" style="margin:0">');
-  L.push('<button class="tab ' + (ST.sumView === "addr" ? "act" : "") + '" onclick="ST.sumView=\'addr\';render()">' + uniqRows.length + ' адресов</button>');
-  L.push('<button class="tab ' + (ST.sumView === "req" ? "act" : "") + '" onclick="ST.sumView=\'req\';render()">' + reqEntries.length + ' отключений</button></div>');
+  L.push('<button type="button" class="tab ' + (ST.sumView === "addr" ? "act" : "") + '" onclick="ST.sumView=\'addr\';render()">' + uniqRows.length + ' адресов</button>');
+  L.push('<button type="button" class="tab ' + (ST.sumView === "req" ? "act" : "") + '" onclick="ST.sumView=\'req\';render()">' + reqEntries.length + ' отключений</button></div>');
   if (ST.sumView === "req") {
     L.push('<div class="sub" style="display:flex;gap:8px;align-items:center"><span>сверху:</span>');
     [["fresh", "свежие"], ["big", "большие"], ["long", "долгие"]].forEach(([sid, slb]) => {
@@ -2397,16 +2380,16 @@ paintList = function() {
   return L.join("");
 };
 
-const _origProfSnow = paintProfile;
+const _origProfSnowSafe = paintProfile;
 paintProfile = function() {
-  let html = _origProfSnow();
+  let html = _origProfSnowSafe();
   if (ST.cfg.hideSnowBtn) {
     html = html.replace(/<button class="btn sm sec" onclick="toggleSnow\(\)">[\s\S]*?<\/button>/, "");
   }
   if (ST.me && ST.me.login === "@Developer") {
     const ctrl = '<div class="sw-row"><span>❄️ Кнопка снега на сайте:</span><div style="display:flex;gap:6px">' +
-      '<button class="btn sm ' + (!ST.cfg.hideSnowBtn ? "ok" : "sec") + '" onclick="ST.cfg.hideSnowBtn=false;fbPut(\'vl_cfg/hideSnowBtn\',false);render()">✓ Показывать</button>' +
-      '<button class="btn sm ' + (ST.cfg.hideSnowBtn ? "bad" : "sec") + '" onclick="ST.cfg.hideSnowBtn=true;ST.cfg.snow=false;fbPatch(\'vl_cfg\',{hideSnowBtn:true,snow:false});initSnow();render()">🚫 Убрать с сервера</button></div></div>';
+      '<button type="button" class="btn sm ' + (!ST.cfg.hideSnowBtn ? "ok" : "sec") + '" onclick="ST.cfg.hideSnowBtn=false;fbPut(\'vl_cfg/hideSnowBtn\',false);render()">✓ Показывать</button>' +
+      '<button type="button" class="btn sm ' + (ST.cfg.hideSnowBtn ? "bad" : "sec") + '" onclick="ST.cfg.hideSnowBtn=true;ST.cfg.snow=false;fbPatch(\'vl_cfg\',{hideSnowBtn:true,snow:false});initSnow();render()">🚫 Убрать с сервера</button></div></div>';
     html = html.replace('<span>🌡️ Сезон отопления:</span>', ctrl + '<span>🌡️ Сезон отопления:</span>');
   }
   return html;
@@ -2414,19 +2397,6 @@ paintProfile = function() {
 
 if (ST.cfg.hideSnowBtn) { ST.cfg.snow = false; initSnow(); }
 render();
-(function() {
-  const st = document.createElement("style");
-  st.textContent = "#snow-box, .flake { pointer-events: none !important; } .tab, select.inp { position: relative; z-index: 5; }";
-  document.head.appendChild(st);
-
-  const prevPaintList = paintList;
-  paintList = function() {
-    ST.outages.forEach(o => {
-      if (o.org) o.org = String(o.org).trim();
-    });
-    return prevPaintList();
-  };
-})();
 
 </script>
 </body>
