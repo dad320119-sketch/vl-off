@@ -1477,6 +1477,14 @@ paintHouse = function(hid) {
 };
 
 render();
+getTileColorStyle = function(n) {
+  if (n === 0)  return "";
+  if (n >= 500) return "background:rgba(220,38,38,.25);border-color:#dc2626";
+  if (n >= 150) return "background:rgba(234,88,12,.22);border-color:#ea580c";
+  if (n >= 30)  return "background:rgba(245,158,11,.20);border-color:#f59e0b";
+  return "background:var(--ok-bg);border-color:rgba(22,163,74,.45)";
+};
+render();
 
 </script>
 </body>
