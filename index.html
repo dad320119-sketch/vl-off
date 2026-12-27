@@ -1431,6 +1431,52 @@ async function checkPing() {
   b.onclick = checkPing;
   hdr.insertBefore(b, hdr.firstChild);
 })();
+const _origPaintHouseVl = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseVl(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  html = html.replace(/<div class="pill warn" style="margin-top:9px">⚠️ По соседству[\s\S]*?<\/div>/, "");
+
+  const neighList = getNeighborHouses(h);
+  const neighMap = new Map(neighList.map(x => [x.addr, x]));
+  const actOut = ST.outages.filter(o => o.addr === h.addr && o.status === "active");
+
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const cur = actOut.find(o => o.kind === k);
+    if (cur) return;
+
+    const nearOut = ST.outages.filter(o => o.status === "active" && neighMap.has(o.addr) && o.kind === k);
+    const closedToday = ST.outages.filter(o => o.addr === h.addr && o.status === "closed" && o.kind === k && isSameVlDay(o.started_at));
+    const blocks = [];
+
+    if (nearOut.length) {
+      const f = nearOut[0];
+      const endTxt = (f.unknown_end || !f.end_at || f.end_at === "1970-01-01T00:00:00.000Z") ? "" : (" до " + fmtShortRu(f.end_at));
+      const uAddrs = Array.from(new Set(nearOut.map(o => o.addr))).slice(0, 5);
+      const links = uAddrs.map(a => {
+        const nh = neighMap.get(a);
+        return nh ? '<span class="ulink" onclick="go(\'house\',\'' + esc(nh.id) + '\')">' + esc(a) + '</span>' : esc(a);
+      }).join(", ");
+      blocks.push('<div style="font-size:13px;margin-top:4px">нет по соседству' + endTxt + '<div>' + links + '</div></div>');
+    }
+
+    if (closedToday.length) {
+      const last = closedToday.sort((a, b) => new Date(b.end_at || 0) - new Date(a.end_at || 0))[0];
+      blocks.push('<div style="font-size:13px;margin-top:4px">' + closedToday.length + ' сообщения, что не было сегодня <span class="sub">(' + fmtAgoRu(last.end_at || last.started_at) + ')</span></div>');
+    }
+
+    if (blocks.length) {
+      const target = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div><div class="sub">Подаётся в штатном режиме</div>';
+      const repl = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>' + blocks.join("");
+      html = html.replace(target, repl);
+    }
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
