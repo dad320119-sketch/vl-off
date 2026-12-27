@@ -92,13 +92,15 @@ def build_my_orgs(cfg, past_out):
             for item in cfg[k]:
                 name = (item.get("name") if isinstance(item, dict) else str(item)).strip()
                 clean = re.sub(r'[^а-яёa-z0-9]', '', name.lower())
-                if len(clean) >= 3: orgs[clean] = name
+                if len(clean) >= 3:
+                    orgs[clean] = name
     for r in past_out:
         if not str(r.get("id", "")).startswith("O_REAL_"):
             name = str(r.get("org") or "").strip()
             if name and name not in ("—", "-"):
                 clean = re.sub(r'[^а-яёa-z0-9]', '', name.lower())
-                if len(clean) >= 3: orgs[clean] = name
+                if len(clean) >= 3:
+                    orgs[clean] = name
     return orgs
 
 def resolve_org(raw_site, my_orgs):
@@ -125,6 +127,22 @@ def detect_district(addr, coords, hs_all):
         if lat >= 43.168: return "Советский район"
         if lat >= 43.131: return "Первореченский район"
     return "Ленинский район"
+
+def save_new_orgs_to_cfg(upsert_outages):
+    cfg = fb_req("GET", "vl_cfg") or {}
+    cur_uks = cfg.get("customUks") if isinstance(cfg.get("customUks"), list) else []
+    base_set = {"МУПВ «ВПЭС»", "КГУП «Приморский водоканал»", "АО «ДГК»", "КГУП «Примтеплоэнерго»", "АО «Оборонэнерго»", "ДРСК", "—", "-"}
+    known = set(cur_uks) | base_set
+    added = False
+    for o in upsert_outages:
+        org = str(o.get("org") or "").strip()
+        if org and org not in known:
+            cur_uks.append(org)
+            known.add(org)
+            added = True
+    if added:
+        fb_req("PATCH", "vl_cfg", {"customUks": cur_uks})
+        print(f"Saved new UKs to Firebase: {len(cur_uks)}")
 def main():
     cfg = fb_req("GET", "vl_cfg") or {}
     if not isinstance(cfg, dict):
@@ -282,6 +300,7 @@ def main():
         fb_upsert("vl_houses", new_houses)
     if upsert_outages:
         fb_upsert("vl_outages", upsert_outages)
+        save_new_orgs_to_cfg(upsert_outages)
 
     stale_ids = [o["id"] for o in cur_out if str(o.get("id", "")).startswith("O_REAL_") and o.get("id") not in active_real_ids]
     if stale_ids:
@@ -289,75 +308,6 @@ def main():
         fb_req("PATCH", "vl_outages", patch_closed)
 
     print(f"Sync done in 1 batch: {len(upsert_outages)} active outages, {len(summary_info)} summary cards.")
-
-def sync_real_complaints(buildings, house_by_addr, cfg):
-    seen = cfg.get("vl_complaints_seen") if isinstance(cfg.get("vl_complaints_seen"), dict) else {}
-    now_iso = datetime.now(VL_TZ).isoformat()
-    new_reps = {}
-    changed = False
-
-    for b_id, b_info in buildings.items():
-        if not isinstance(b_info, dict):
-            continue
-        addr = str(b_info.get("address") or "").strip()
-        if not addr:
-            continue
-        h_obj = house_by_addr.get(addr.lower())
-        hid = h_obj["id"] if h_obj else f"HC_REAL_{b_id}"
-        cmps = b_info.get("complaints") or b_info.get("messages") or b_info.get("reports") or {}
-        if not isinstance(cmps, dict):
-            continue
-
-        for t_raw, cnt_raw in cmps.items():
-            try:
-                cnt = int(cnt_raw or 0)
-            except Exception:
-                continue
-            if cnt <= 0:
-                continue
-            kind_pair = TYPE_MAP.get(str(t_raw).lower())
-            if not kind_pair:
-                continue
-            kind = "el" if kind_pair[0] == "elec" else kind_pair[0]
-            s_key = clean_fb_key(f"{addr}_{kind}")
-            prev = int(seen.get(s_key) or 0)
-            if cnt > prev:
-                diff = min(cnt - prev, 10)
-                for i in range(diff):
-                    rid = f"R_VL_{int(time.time()*1000)}_{s_key}_{i}"
-                    new_reps[rid] = {
-                        "id": rid, "house_id": hid, "addr": addr, "kind": kind,
-                        "user_name": "@vl_resident", "text": "Сообщение об отключении с VL.ru",
-                        "status": "new", "created_at": now_iso
-                    }
-                seen[s_key] = cnt
-                changed = True
-            elif cnt < prev:
-                seen[s_key] = cnt
-                changed = True
-
-    if new_reps:
-        fb_req("PATCH", "vl_reports", new_reps)
-        print(f"Synced {len(new_reps)} real complaints from VL.ru")
-    if changed:
-        fb_req("PATCH", "vl_cfg", {"vl_complaints_seen": seen})
-_orig_fb_upsert = fb_upsert
-def fb_upsert(table, rows):
-    _orig_fb_upsert(table, rows)
-    if table == "vl_outages" and rows:
-        cfg = fb_req("GET", "vl_cfg") or {}
-        cur_uks = cfg.get("customUks") if isinstance(cfg.get("customUks"), list) else []
-        base_set = {"МУПВ «ВПЭС»", "КГУП «Приморский водоканал»", "АО «ДГК»", "КГУП «Примтеплоэнерго»", "АО «Оборонэнерго»", "ДРСК", "—", "-"}
-        known = set(cur_uks) | base_set
-        added = False
-        for o in rows:
-            org = str(o.get("org") or "").strip()
-            if org and org not in known:
-                cur_uks.append(org)
-                known.add(org)
-                added = True
-        if added:
-        fb_req("PATCH", "vl_cfg", {"customUks": cur_uks})
 
 if __name__ == "__main__":
     main()
