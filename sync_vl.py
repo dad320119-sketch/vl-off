@@ -341,5 +341,23 @@ def sync_real_complaints(buildings, house_by_addr, cfg):
         print(f"Synced {len(new_reps)} real complaints from VL.ru")
     if changed:
         fb_req("PATCH", "vl_cfg", {"vl_complaints_seen": seen})
+_orig_fb_upsert = fb_upsert
+def fb_upsert(table, rows):
+    _orig_fb_upsert(table, rows)
+    if table == "vl_outages" and rows:
+        cfg = fb_req("GET", "vl_cfg") or {}
+        cur_uks = cfg.get("customUks") if isinstance(cfg.get("customUks"), list) else []
+        base_set = {"МУПВ «ВПЭС»", "КГУП «Приморский водоканал»", "АО «ДГК»", "КГУП «Примтеплоэнерго»", "АО «Оборонэнерго»", "ДРСК", "—", "-"}
+        known = set(cur_uks) | base_set
+        added = False
+        for o in rows:
+            org = str(o.get("org") or "").strip()
+            if org and org not in known:
+                cur_uks.append(org)
+                known.add(org)
+                added = True
+        if added:
+        fb_req("PATCH", "vl_cfg", {"customUks": cur_uks})
+
 if __name__ == "__main__":
     main()
