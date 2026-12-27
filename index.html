@@ -1391,6 +1391,20 @@ setInterval(() => {
   if (ST.page === "profile" && ST.me && ST.me.login === "@Developer") return;
   syncCloud(false);
 }, 90000);
+  const _origFmtTime = fmtTime;
+fmtTime = function(iso) {
+  if (!iso || iso === "1970-01-01T00:00:00.000Z" || Number(iso) === 0) return "время окончания неизвестно";
+  return _origFmtTime(iso);
+};
+
+const _origFmtShortRu = fmtShortRu;
+fmtShortRu = function(iso) {
+  if (!iso || iso === "1970-01-01T00:00:00.000Z" || Number(iso) === 0) return "время окончания неизвестно";
+  return _origFmtShortRu(iso);
+};
+
+render();
+
 </script>
 </body>
 </html>
