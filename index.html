@@ -2238,7 +2238,76 @@ render = function() {
 };
 
 render();
-  
+  getTileColorStyle = function(n) {
+  if (n === 0)  return "background:var(--ok-bg);border-color:rgba(22,163,74,.45)";
+  if (n >= 400) return "background:rgba(220,38,38,.22);border-color:#dc2626";
+  if (n >= 100) return "background:rgba(234,88,12,.22);border-color:#ea580c";
+  if (n >= 16)  return "background:rgba(163,230,53,.18);border-color:#84cc16";
+  return "";
+};
+
+function vlTodayStr() {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Vladivostok" });
+}
+
+function isSameVlDay(iso) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso).startsWith(vlTodayStr());
+  return d.toLocaleDateString("sv-SE", { timeZone: "Asia/Vladivostok" }) === vlTodayStr();
+}
+
+filterFreshReports = function() {
+  const nowMs = Date.now();
+  ST.reports = ST.reports.filter(r => {
+    if (r.status === "comment") return true;
+    const ts = new Date(r.created_at || 0).getTime();
+    return ts > 0 && (nowMs - ts) <= 3600000;
+  });
+};
+
+const _origGroupedBase = renderGroupedAddresses;
+renderGroupedAddresses = function(byDist, allowCloseBtn) {
+  if (!allowCloseBtn) {
+    Object.values(byDist).forEach(info => {
+      Object.values(info.streets).forEach(items => {
+        items.forEach(it => { it.closed = false; });
+      });
+    });
+  }
+  return _origGroupedBase(byDist, allowCloseBtn);
+};
+
+const _origPaintListClean = paintList;
+paintList = function() {
+  if (!ST.selDate) ST.selDate = vlTodayStr();
+  let html = _origPaintListClean();
+  if (ST.subTab === "today") {
+    const dayRows = ST.outages.filter(o => {
+      if (ST.sumKind !== "all" && normKind(o.kind) !== ST.sumKind) return false;
+      if (ST.sumOrg !== "all" && o.org !== ST.sumOrg) return false;
+      return isSameVlDay(o.started_at) || (ST.selDate === vlTodayStr() && o.status === "active");
+    });
+    if (ST.sumView === "addr") {
+      const uniq = Array.from(new Map(dayRows.map(o => [o.addr, o])).values());
+      const cleanBlock = renderGroupedAddresses(groupByDistrictAndStreet(uniq), false);
+      html = html.replace(/<div style="margin-top:14px[\s\S]*?<\/div><\/div>$/, cleanBlock + "</div>");
+    }
+  }
+  return html;
+};
+
+const _origPaintHouseClean = paintHouse;
+paintHouse = function(hid) {
+  const realOutages = ST.outages;
+  ST.outages = realOutages.filter(o => o.status === "active" || o.status === "planned" || isSameVlDay(o.started_at));
+  let html = _origPaintHouseClean(hid);
+  ST.outages = realOutages;
+  return html;
+};
+
+render();
+
 </script>
 </body>
 </html>
