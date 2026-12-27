@@ -1598,6 +1598,23 @@ paintHouse = function(hid) {
 };
 
 render();
+const _origPaintHouseNear1h = paintHouse;
+paintHouse = function(hid) {
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return _origPaintHouseNear1h(hid);
+  const nowMs = Date.now();
+  const savedReps = ST.reports;
+  ST.reports = savedReps.filter(r => {
+    if (r.status === "comment") return true;
+    if (r.addr === h.addr) return isSameVlDay(r.created_at);
+    return (nowMs - new Date(r.created_at || 0).getTime()) <= 3600000;
+  });
+  const html = _origPaintHouseNear1h(hid);
+  ST.reports = savedReps;
+  return html;
+};
+
+render();
 
 </script>
 </body>
