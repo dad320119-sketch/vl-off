@@ -1505,6 +1505,66 @@ render = function() {
 };
 
 render();
+(function(){
+  const s = document.createElement("style");
+  s.textContent = ".sw-grp{flex-shrink:0;min-width:96px} .sw-row>div:first-child{min-width:0;flex:1}";
+  document.head.appendChild(s);
+})();
+function fmtNotTodayRu(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return n + " сообщение, что не было сегодня";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return n + " сообщения, что не было сегодня";
+  return n + " сообщений, что не было сегодня";
+}
+
+const _origRenderKeepDay = render;
+render = function() {
+  const hu = document.getElementById("hdr-user");
+  if (hu) hu.textContent = ST.me ? ST.me.login : "Войти";
+  const app = document.getElementById("app");
+  if (!app) return;
+  autoCloseExpired();
+  if (ST.page === "house") app.innerHTML = paintHouse(ST.arg);
+  else if (ST.page === "req") app.innerHTML = paintReq(ST.arg);
+  else if (ST.page === "list") app.innerHTML = paintList();
+  else if (ST.page === "news") app.innerHTML = paintNews();
+  else if (ST.page === "profile") app.innerHTML = paintProfile();
+  else app.innerHTML = paintHome();
+};
+
+const _origPaintHouseUnified = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseUnified(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  const nowMs = Date.now();
+  const actOut = ST.outages.filter(o => o.addr === h.addr && o.status === "active");
+
+  html = html.replace(/<div style="font-size:13px;margin-top:4px">\d+ сообщения, что не было сегодня[\s\S]*?<\/div>/g, "");
+
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    if (actOut.some(o => o.kind === k)) return;
+    const dayReps = ST.reports.filter(r => r.addr === h.addr && r.kind === k && r.status !== "comment" && r.status !== "restored" && isSameVlDay(r.created_at));
+    if (!dayReps.length) return;
+    const fresh = dayReps.filter(r => (nowMs - new Date(r.created_at).getTime()) <= 3600000);
+    const oldToday = dayReps.filter(r => (nowMs - new Date(r.created_at).getTime()) > 3600000);
+
+    let line = "";
+    if (fresh.length) {
+      line = '<div style="font-size:12px;margin-top:3px"><b>' + fmtMsgsRu(fresh.length) + '</b> <span class="sub">(' + fmtAgoRu(fresh[0].created_at) + ')</span></div>';
+    } else if (oldToday.length) {
+      line = '<div style="font-size:12px;margin-top:3px"><b>' + fmtNotTodayRu(oldToday.length) + '</b> <span class="sub">(' + fmtAgoRu(oldToday[0].created_at) + ')</span></div>';
+    }
+    html = html.replace(/<div style="font-size:12px;margin-top:3px"><b>\d+ сообщени[еяй], что нет<\/b>[\s\S]*?<\/div>/, "");
+    if (line) {
+      const marker = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>';
+      html = html.replace(marker, marker + line);
+    }
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
