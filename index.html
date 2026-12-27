@@ -2414,6 +2414,19 @@ paintProfile = function() {
 
 if (ST.cfg.hideSnowBtn) { ST.cfg.snow = false; initSnow(); }
 render();
+(function() {
+  const st = document.createElement("style");
+  st.textContent = "#snow-box, .flake { pointer-events: none !important; } .tab, select.inp { position: relative; z-index: 5; }";
+  document.head.appendChild(st);
+
+  const prevPaintList = paintList;
+  paintList = function() {
+    ST.outages.forEach(o => {
+      if (o.org) o.org = String(o.org).trim();
+    });
+    return prevPaintList();
+  };
+})();
 
 </script>
 </body>
