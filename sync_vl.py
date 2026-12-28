@@ -187,7 +187,7 @@ def main():
         page.wait_for_timeout(3500)
         active_b_cnt = sum(1 for v in buildings.values() if isinstance(v, dict) and v.get("types"))
         if cur_out and active_b_cnt < 5:
-            print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем, чтобы не удалять данные!")
+            print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем!")
             browser.close()
             return
         cur_sig = json.dumps(sorted([
@@ -195,7 +195,7 @@ def main():
             for k, v in buildings.items() if isinstance(v, dict) and v.get("types")
         ]), ensure_ascii=False)
         if cur_sig == cfg.get("last_vl_sig"):
-            print("VL.RU: изменений нет, пропускаем лишний парсинг и запись!")
+            print("VL.RU: изменений нет, пропускаем лишнюю запись!")
             browser.close()
             return
         fb_req("PATCH", "vl_cfg", {"last_vl_sig": cur_sig})
@@ -217,7 +217,6 @@ def main():
                 summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
         browser.close()
-
     if not buildings:
         print("VL.RU: buildings пуст")
         return
@@ -243,30 +242,23 @@ def main():
             house_by_addr[a_low] = h_obj
             new_houses.append(h_obj)
 
-        all_t = list(types)
-        for r_id in blks:
-            m_tmp = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-            if isinstance(m_tmp, dict) and m_tmp.get("type") and m_tmp.get("type") not in all_t:
-                all_t.append(m_tmp.get("type"))
-        for t_raw in all_t:
-            t_low = str(t_raw or "").lower()
-            if t_raw in TYPE_MAP:
-                kind, def_rsn = TYPE_MAP[t_raw]
-            elif any(w in t_low for w in ("el", "power", "light", "свет", "электр")):
-                kind, def_rsn = "elec", "Аварийное погашение на сети электроснабжения"
-            else:
-                continue
+        for t_raw in list(dict.fromkeys(types)):
+            if t_raw not in TYPE_MAP: continue
+            kind, def_rsn = TYPE_MAP[t_raw]
             if (h_obj["id"], kind) in manual_busy: continue
 
             matched_req, matched_meta = "", None
             for r_id in blks:
                 m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-                if isinstance(m, dict) and m.get("type") == t_raw:
+                if isinstance(m, dict) and TYPE_MAP.get(m.get("type"), ("", ""))[0] == kind:
                     matched_req, matched_meta = str(r_id), m
                     break
             if not matched_req and blks:
-                matched_req = str(blks[0])
-                matched_meta = blackouts_meta.get(matched_req) if isinstance(blackouts_meta, dict) else None
+                for r_id in blks:
+                    m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+                    if not isinstance(m, dict) or not m.get("type"):
+                        matched_req, matched_meta = str(r_id), m
+                        break
 
             req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
             req_num = f"№{req_digits}"
