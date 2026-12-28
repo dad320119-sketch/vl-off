@@ -2060,6 +2060,52 @@ paintReq = function(reqNum) {
 };
 
 render();
+groupByDistrictAndStreet = function(rows) {
+  const byDist = {};
+  const seenAddr = new Set();
+  rows.forEach(o => {
+    const addr = String(o.addr || "").trim();
+    if (!addr || seenAddr.has(addr)) return;
+    seenAddr.add(addr);
+    const h = ST.houses.find(x => x.addr === addr);
+    const dist = (h && h.district) ? h.district : (o.district || "Владивосток");
+    if (!byDist[dist]) byDist[dist] = { count: 0, streets: {} };
+    byDist[dist].count++;
+    let st = addr, num = "";
+    if (addr.includes(",")) {
+      const p = addr.split(",");
+      st = p[0].trim();
+      num = p.slice(1).join(",").trim();
+    } else {
+      const m = addr.match(/^(.+?)\s+(\d+.*)$/);
+      if (m) { st = m[1].trim(); num = m[2].trim(); }
+    }
+    if (!byDist[dist].streets[st]) byDist[dist].streets[st] = [];
+    byDist[dist].streets[st].push({ num, id: h ? h.id : "", closed: o.status === "closed", oid: o.id, addr });
+  });
+  return byDist;
+};
+
+const _origPaintReqKindFix = paintReq;
+paintReq = function(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (list.length > 1) {
+    const counts = {};
+    list.forEach(o => { counts[o.kind] = (counts[o.kind] || 0) + 1; });
+    const mainKind = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    const mainIdx = list.findIndex(o => o.kind === mainKind);
+    if (mainIdx > 0) {
+      const idxInAll = ST.outages.indexOf(list[mainIdx]);
+      if (idxInAll > 0) {
+        const [item] = ST.outages.splice(idxInAll, 1);
+        ST.outages.unshift(item);
+      }
+    }
+  }
+  return _origPaintReqKindFix(reqNum);
+};
+
+render();
 
 </script>
 </body>
