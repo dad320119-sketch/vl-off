@@ -1998,6 +1998,68 @@ paintReq = function(reqNum) {
 };
 
 render();
+const _origOrgContacts = getOrgContactsHtml;
+getOrgContactsHtml = function(org) {
+  const o = String(org || "").trim();
+  const low = o.toLowerCase();
+
+  if (low.includes("водоканал")) {
+    return '<div style="margin-top:8px;font-size:13px;line-height:1.55">' +
+      '<div style="margin-bottom:4px">' + esc(o) + '</div>' +
+      '<div><a href="tel:+74232005777" class="ulink">+7 (423) 200-57-77</a></div>' +
+      '<div><a href="tel:+74232453304" class="ulink">+7 (423) 245-33-04</a></div>' +
+      '<div><a href="tel:+74232458983" class="ulink">+7 (423) 245-89-83</a></div></div>';
+  }
+
+  if (low.includes("оборонэнерго")) {
+    return '<div style="margin-top:8px;font-size:13px;line-height:1.55">' +
+      '<div style="margin-bottom:4px">' + esc(o) + '</div>' +
+      '<div><a href="tel:+74232417030" class="ulink">+7 (423) 241-70-30</a></div>' +
+      '<div><a href="tel:+74232417081" class="ulink">+7 (423) 241-70-81</a> - Аварийная служба</div></div>';
+  }
+
+  if (low.includes("мингородок")) {
+    return '<div style="margin-top:8px;font-size:13px;line-height:1.55">' +
+      '<div style="margin-bottom:4px">' + esc(o) + '</div>' +
+      '<div><a href="tel:+74232440840" class="ulink">+7 (423) 244-08-40</a> - (участок Адмирала Юмашева, Адмирала Кузнецова)</div>' +
+      '<div><a href="tel:+74232605458" class="ulink">+7 (423) 260-54-58</a> - (участок Ладыгина, Нейбута, Черняховского)</div>' +
+      '<div><a href="tel:+74232441256" class="ulink">+7 (423) 244-12-56</a></div>' +
+      '<div style="margin-top:12px"><span class="sub" style="display:block;font-size:11px">источник данных</span><b>' + esc(o) + '</b></div></div>';
+  }
+
+  if (low.includes("впэс") && low.includes("тепл")) {
+    return '<div style="margin-top:8px;font-size:13px;line-height:1.55">' +
+      '<div style="margin-bottom:6px">' + esc(o) + '</div>' +
+      '<div>Диспетчерская тепловых сетей Ленинского района: <a href="tel:+74232268289" class="ulink">+7 (423) 226-82-89</a></div>' +
+      '<div>Диспетчерская тепловых сетей Фрунзенского района: <a href="tel:+74232400271" class="ulink">+7 (423) 240-02-71</a></div>' +
+      '<div>Диспетчерская тепловых сетей Первомайского района: <a href="tel:+74232254162" class="ulink">+7 (423) 225-41-62</a></div>' +
+      '<div style="margin-bottom:8px">Диспетчерская тепловых сетей Первореченского района: <a href="tel:+74232361278" class="ulink">+7 (423) 236-12-78</a></div>' +
+      '<div style="margin-bottom:4px">Для жителей частных жилых домов:</div>' +
+      '<div>Центральная диспетчерская Центрального и Восточного районов: <a href="tel:+74232362773" class="ulink">+7 (423) 236-27-73</a></div>' +
+      '<div>Центральная диспетчерская Северного и Океанского районов: <a href="tel:+74232362873" class="ulink">+7 (423) 236-28-73</a></div>' +
+      '<div style="margin-top:12px"><span class="sub" style="display:block;font-size:11px">источник данных</span><b>' + esc(o) + '</b></div></div>';
+  }
+
+  return _origOrgContacts(org);
+};
+
+const _origPaintReqNorm4 = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqNorm4(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const first = list[0];
+  const stMs = new Date(first.started_at || 0).getTime();
+  const activeCnt = list.filter(o => o.status !== "closed").length;
+  if (first.status !== "planned" && activeCnt > 0 && stMs > 0) {
+    const isOver = (Date.now() - stMs) > 4 * 3600000;
+    const normLabel = isOver ? "(превышен норматив в 4 часа)" : "(по нормативу не более 4 часов)";
+    html = html.replace('<span class="sub">(превышает 4 часа)</span>', '<span class="sub">' + normLabel + '</span>');
+  }
+  return html;
+};
+
+render();
 
 </script>
 </body>
