@@ -1763,6 +1763,131 @@ paintHome = function() {
 };
 
 render();
+const _origPaintHomeCleanEnd = paintHome;
+paintHome = function() {
+  return _origPaintHomeCleanEnd().replace(/: до время окончания неизвестно/g, ": время окончания неизвестно");
+};
+
+const _origPaintHouseCleanEnd = paintHouse;
+paintHouse = function(hid) {
+  return _origPaintHouseCleanEnd(hid).replace(/\(до время окончания неизвестно\)/g, "(время окончания неизвестно)");
+};
+
+render();
+  const _origPaintHomeOrg = paintHome;
+paintHome = function() {
+  return _origPaintHomeOrg().replace(/: до время окончания неизвестно/g, ": время окончания неизвестно");
+};
+
+const _origPaintHouseOrg = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseOrg(hid).replace(/\(до время окончания неизвестно\)/g, "(время окончания неизвестно)");
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  ST.outages.filter(o => o.addr === h.addr && o.status === "active").forEach(cur => {
+    const orgTxt = String(cur.org || "—").trim() || "—";
+    const target = 'Заявка ' + esc(cur.req_num) + '</span>';
+    html = html.replace(target, target + ' · <span style="color:var(--sub)">' + esc(orgTxt) + '</span>');
+  });
+  return html;
+};
+
+render();
+function fmtComplaintsRu(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return n + " жалоба";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return n + " жалобы";
+  return n + " жалоб";
+}
+
+function fmtLiveDurRu(sIso, eIso, unkEnd) {
+  const sMs = new Date(sIso || 0).getTime();
+  if (!sMs) return "—";
+  const now = Date.now();
+  const isUnk = unkEnd || !eIso || eIso === "1970-01-01T00:00:00.000Z" || Number(eIso) === 0;
+  const targetMs = isUnk ? now : Math.min(now, new Date(eIso).getTime());
+  const diffMin = Math.max(1, Math.floor(Math.abs(targetMs - sMs) / 60000));
+  if (diffMin < 60) {
+    const m10 = diffMin % 10, m100 = diffMin % 100;
+    if (m10 === 1 && m100 !== 11) return diffMin + " минута";
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return diffMin + " минуты";
+    return diffMin + " минут";
+  }
+  const hrs = Math.round(diffMin / 60);
+  const m10 = hrs % 10, m100 = hrs % 100;
+  if (m10 === 1 && m100 !== 11) return hrs + " час";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return hrs + " часа";
+  return hrs + " часов";
+}
+
+function getResBadgeHtml(kind) {
+  const cfg = {
+    el:   { bg: "#7c5dfa", svg: "⚡", label: "электричество" },
+    cold: { bg: "#2b90d9", svg: "💧", label: "холодная вода" },
+    hot:  { bg: "#f97316", svg: "🔥", label: "горячая вода" },
+    heat: { bg: "#ef4444", svg: "🌡️", label: "отопление" }
+  }[kind] || { bg: "#64748b", svg: "🔸", label: kind };
+  return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
+    '<span style="width:26px;height:26px;border-radius:50%;background:' + cfg.bg + ';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0">' + cfg.svg + '</span>' +
+    '<span style="font-size:14px;font-weight:500;color:var(--sub)">' + cfg.label + '</span></div>';
+}
+
+const _origPaintListVlCard = paintList;
+paintList = function() {
+  let html = _origPaintListVlCard();
+  if (ST.sumView !== "req") return html;
+
+  let base = [];
+  if (ST.subTab === "planned") base = ST.outages.filter(o => o.status === "planned");
+  else if (ST.subTab === "now") base = ST.outages.filter(o => o.status === "active");
+  else base = ST.outages.filter(o => isSameVlDay(o.started_at) || (ST.selDate === vlTodayStr() && o.status === "active"));
+
+  const items = base.filter(o => {
+    if (ST.sumKind !== "all" && o.kind !== ST.sumKind) return false;
+    if (ST.sumOrg !== "all" && String(o.org || "").trim() !== ST.sumOrg) return false;
+    return true;
+  });
+
+  const byReq = {};
+  items.forEach(o => { const k = o.req_num || o.id; if (!byReq[k]) byReq[k] = []; byReq[k].push(o); });
+  const reqEntries = Object.entries(byReq).sort((a, b) => {
+    const fa = a[1][0], fb = b[1][0];
+    if (ST.sumSort === "big") return b[1].length - a[1].length;
+    if (ST.sumSort === "long") return (new Date(fb.end_at || 0) - new Date(fb.started_at || 0)) - (new Date(fa.end_at || 0) - new Date(fa.started_at || 0));
+    return new Date(fb.started_at || 0) - new Date(fa.started_at || 0);
+  });
+
+  const cards = [];
+  if (!reqEntries.length) {
+    cards.push('<div class="sub">Отключений по выбранным фильтрам нет</div>');
+  } else {
+    reqEntries.forEach(([rnum, arr]) => {
+      const f = arr[0];
+      const addrSet = new Set(arr.map(x => x.addr));
+      const repCnt = ST.reports.filter(r => r.status !== "comment" && addrSet.has(r.addr)).length;
+      const isUnk = f.unknown_end || !f.end_at || f.end_at === "1970-01-01T00:00:00.000Z" || Number(f.end_at) === 0;
+      const timeRange = isUnk ? fmtShortRu(f.started_at) : (fmtShortRu(f.started_at) + " — " + fmtShortRu(f.end_at));
+      const durTxt = fmtLiveDurRu(f.started_at, f.end_at, isUnk);
+
+      cards.push('<div class="row-item" style="padding:14px 0" onclick="go(\'req\',\'' + esc(rnum) + '\')">');
+      cards.push(getResBadgeHtml(f.kind));
+      cards.push('<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px;align-items:baseline;font-size:13px;font-weight:700">');
+      cards.push('<span>' + timeRange + '</span><span>' + durTxt + '</span><span>' + fmtHousesRu(addrSet.size) + '</span></div>');
+      cards.push('<div class="sub" style="margin-top:4px">' + (repCnt ? fmtComplaintsRu(repCnt) : 'нет жалоб') + '</div>');
+      cards.push('<div style="margin-top:8px;font-size:14px">' + esc(f.reason || "—") + ' (<span class="ulink">' + esc(rnum) + '</span>)</div>');
+      cards.push('<div class="sub" style="margin-top:4px">' + esc(f.org || "—") + '</div></div>');
+    });
+  }
+
+  const marker = '<div class="row-item"';
+  const idx = html.indexOf(marker);
+  if (idx !== -1) {
+    html = html.slice(0, idx) + cards.join("") + '</div>';
+  }
+  return html;
+};
+
+render();
 
 </script>
 </body>
