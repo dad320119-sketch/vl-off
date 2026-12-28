@@ -1888,6 +1888,116 @@ paintList = function() {
 };
 
 render();
+function getOrgContactsHtml(org) {
+  const o = String(org || "").trim();
+  if (!o || o === "—" || o === "-") return "";
+  const low = o.toLowerCase();
+  if (low.includes("впэс") && low.includes("электр")) {
+    return '<div style="margin-top:12px;font-size:13px;line-height:1.5">' +
+      '<div style="margin-bottom:10px"><b>Центральная диспетчерская электрических сетей г. Владивостока (круглосуточно)</b><br>' +
+      '<a href="tel:+74232362773" class="ulink">+7 (423) 236-27-73</a><br>' +
+      '<a href="tel:+74232362873" class="ulink">+7 (423) 236-28-73</a></div>' +
+      '<div style="margin-bottom:10px"><b>Диспетчерская электросетей Центрального района (с 8:00~17:00):</b> <a href="tel:+74232457217" class="ulink">+7 (423) 245-72-17</a><br>' +
+      '<span class="sub">Фрунзенский район (кроме о. Русский), Ленинский район (от Центра до ул. Луговая), Первореченский район (от Центра до ул. Стрелочная, Баляева, Снеговая и Некрасовского путепровода)</span></div>' +
+      '<div style="margin-bottom:10px"><b>Диспетчерская электросетей Восточного района (с 8:00~17:00):</b> <a href="tel:+74232639107" class="ulink">+7 (423) 263-91-07</a><br>' +
+      '<span class="sub">Первомайский район (кроме о. Попова, о. Рейнике), Ленинский район (64, 71 микрорайоны), Первореченский район (ул. Адмирала Юмашева, Сабанеева, Сельская, Руднева до ул. Снеговая)</span></div>' +
+      '<div style="margin-bottom:10px"><b>Диспетчерская электросетей Северного района (с 8:00~17:00):</b> <a href="tel:+74232360387" class="ulink">+7 (423) 236-03-87</a><br>' +
+      '<span class="sub">Первореченский район (ул. Снеговая, Снеговая Падь, пр-кт 100-летия Владивостока до ул. Бородинская), Советский район (от ул. Бородинская до ул. 14-я)</span></div>' +
+      '<div style="margin-bottom:10px"><b>Диспетчерская электросетей Океанского района (с 8:00~17:00):</b> <a href="tel:+74232387985" class="ulink">+7 (423) 238-79-85</a><br>' +
+      '<span class="sub">Советский район (от ул. 13-я до границы г. Артёма)</span></div>' +
+      '<div style="margin-bottom:10px"><b>Диспетчерская электросетей о. Попова, о. Рейнике:</b> <a href="tel:+74232620040" class="ulink">+7 (423) 262-00-40</a></div>' +
+      '<div style="margin-top:12px"><span class="sub" style="display:block;font-size:11px">источник данных</span><b>' + esc(o) + '</b></div></div>';
+  }
+  const ph = getDispatcherPhone(o, "");
+  return '<div style="margin-top:12px;font-size:13px"><span class="sub" style="display:block;font-size:11px">источник данных</span><b>' + esc(o) + '</b>' +
+    (ph ? '<div style="margin-top:4px"><a href="tel:' + esc(ph) + '" class="ulink">' + esc(ph) + '</a></div>' : '') + '</div>';
+}
+
+paintReq = function(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return '<div class="card">Заявка ' + esc(reqNum) + ' не найдена <button type="button" class="ibtn" onclick="go(\'home\')">На главную</button></div>';
+  const first = list[0];
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const cfg = {
+    el:   { bg: "#7c5dfa", svg: "⚡", title: "Отключение электричества" },
+    cold: { bg: "#2b90d9", svg: "💧", title: "Отключение холодной воды" },
+    hot:  { bg: "#f97316", svg: "🔥", title: "Отключение горячей воды" },
+    heat: { bg: "#ef4444", svg: "🌡️", title: "Отключение отопления" }
+  }[first.kind] || { bg: "#64748b", svg: "🔸", title: "Отключение услуг" };
+
+  const isUnk = first.unknown_end || !first.end_at || first.end_at === "1970-01-01T00:00:00.000Z" || Number(first.end_at) === 0;
+  const stMs = new Date(first.started_at || 0).getTime();
+  const activeCnt = list.filter(o => o.status !== "closed").length;
+  const isOver4 = first.status !== "planned" && activeCnt > 0 && (isUnk || (stMs > 0 && (Date.now() - stMs) > 4 * 3600000));
+
+  const timeHtml = isUnk
+    ? '<b>с ' + fmtShortRu(first.started_at) + '</b> <span style="margin-left:10px">время окончания неизвестно</span>'
+    : '<b>' + fmtShortRu(first.started_at) + ' — ' + fmtShortRu(first.end_at) + '</b>';
+
+  const L = ['<div class="card">'];
+  L.push('<div style="margin-bottom:12px"><span class="ulink" onclick="go(\'list\',\'now\')">← отключения</span></div>');
+  L.push('<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">');
+  L.push('<span style="width:32px;height:32px;border-radius:50%;background:' + cfg.bg + ';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">' + cfg.svg + '</span>');
+  L.push('<div style="font-size:21px;font-weight:800;line-height:1.2">' + esc(cfg.title) + '</div></div>');
+
+  L.push('<div style="font-size:14px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline">' + timeHtml);
+  if (isOver4) L.push('<span class="sub">(превышает 4 часа)</span>');
+  L.push('</div>');
+
+  L.push('<div style="font-size:14px;margin-bottom:6px">' + esc(first.reason || "—") + '</div>');
+  if (!first.org || first.org === "—" || first.org === "-") {
+    L.push('<div class="sub">—</div>');
+  } else {
+    L.push(getOrgContactsHtml(first.org));
+  }
+
+  if (isDev && activeCnt > 0) {
+    L.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px">');
+    L.push('<button type="button" class="btn sm pri" onclick="devAddHouseToReq(\'' + esc(reqNum) + '\')">+ Дома</button>');
+    L.push('<button type="button" class="btn sm warn" onclick="devEditReq(\'' + esc(reqNum) + '\')">✏️ Изменить</button>');
+    L.push('<button type="button" class="btn sm ok" onclick="closeReqAll(\'' + esc(reqNum) + '\')">✅ Закрыть всю заявку</button></div>');
+  }
+
+  L.push('<div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:18px;font-weight:800">Адреса (' + list.length + ')</div>');
+  L.push(renderGroupedAddresses(groupByDistrictAndStreet(list), true));
+  L.push('</div>');
+  return L.join("");
+};
+
+render();
+function fmtRemainRu(endIso) {
+  const diffMin = Math.floor((new Date(endIso).getTime() - Date.now()) / 60000);
+  if (diffMin <= 0) return "";
+  if (diffMin < 60) {
+    const m10 = diffMin % 10, m100 = diffMin % 100;
+    const w = (m10 === 1 && m100 !== 11) ? "минуту" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "минуты" : "минут";
+    return "актуально ещё " + diffMin + " " + w;
+  }
+  const hrs = Math.round(diffMin / 60);
+  const m10 = hrs % 10, m100 = hrs % 100;
+  const w = (m10 === 1 && m100 !== 11) ? "час" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "часа" : "часов";
+  return "актуально ещё " + hrs + " " + w;
+}
+
+const _origPaintReqRemain = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqRemain(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const first = list[0];
+  const isUnk = first.unknown_end || !first.end_at || first.end_at === "1970-01-01T00:00:00.000Z" || Number(first.end_at) === 0;
+  const activeCnt = list.filter(o => o.status !== "closed").length;
+  if (!isUnk && activeCnt > 0) {
+    const rem = fmtRemainRu(first.end_at);
+    if (rem) {
+      const target = fmtShortRu(first.end_at) + '</b>';
+      html = html.replace(target, target + ' <span class="sub">(' + rem + ')</span>');
+    }
+  }
+  return html;
+};
+
+render();
 
 </script>
 </body>
