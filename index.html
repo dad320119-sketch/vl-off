@@ -1615,6 +1615,154 @@ paintHouse = function(hid) {
 };
 
 render();
+function getTauModal() {
+  let box = document.getElementById("tau-modal");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "tau-modal";
+    box.style.cssText = "position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:12px;overflow-y:auto";
+    document.body.appendChild(box);
+  }
+  return box;
+}
+
+devAddHouseToReq = function(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum && o.status !== "closed");
+  if (!list.length) return;
+  const hOpts = '<option value="">— Выберите дом из базы (' + ST.houses.length + ') —</option>' +
+    ST.houses.map(h => '<option value="' + esc(h.addr) + '">' + esc(h.addr) + '</option>').join("");
+  const box = getTauModal();
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:400px;width:100%">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Добавить дома в ' + esc(reqNum) + '</div>' +
+    '<div class="sub" style="margin-bottom:4px">Выбрать один дом из списка:</div>' +
+    '<select class="inp" id="m-add-sel" style="margin-bottom:8px">' + hOpts + '</select>' +
+    '<div class="sub" style="margin-bottom:4px">Или вписать через запятую (Толстого ул. 42, 44, 46):</div>' +
+    '<input class="inp" id="m-add-txt" placeholder="Улица и номера через запятую..." style="margin-bottom:12px">' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" onclick="saveAddHousesModal(\'' + esc(reqNum) + '\')">+ Добавить</button>' +
+    '<button type="button" class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+  box.style.display = "flex";
+};
+
+async function saveAddHousesModal(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum && o.status !== "closed");
+  if (!list.length) return;
+  const f = list[0];
+  const selVal = (document.getElementById("m-add-sel")?.value || "").trim();
+  const txtVal = (document.getElementById("m-add-txt")?.value || "").trim();
+  const addrs = [];
+  if (selVal) addrs.push(selVal);
+  if (txtVal) {
+    txtVal.split(";").map(s => s.trim()).filter(Boolean).forEach(p => {
+      const m = p.match(/^(.+?)\s+(\d+.*)$/);
+      if (m && p.includes(",")) {
+        const st = m[1].trim();
+        m[2].split(",").map(n => n.trim()).filter(Boolean).forEach(num => addrs.push(st + " " + num));
+      } else {
+        addrs.push(p);
+      }
+    });
+  }
+  if (!addrs.length) return alert("Выберите или впишите хотя бы один адрес!");
+  const patch = {};
+  addrs.forEach((rawA, i) => {
+    const h = ST.houses.find(x => x.addr.toLowerCase() === rawA.toLowerCase() || x.addr.toLowerCase() === rawA.replace(/\s+(\d+)/, ", $1").toLowerCase());
+    const finalAddr = h ? h.addr : rawA;
+    if (list.some(o => o.addr.toLowerCase() === finalAddr.toLowerCase())) return;
+    const oid = "O_MAN_" + Date.now() + "_" + i;
+    patch[oid] = { id: oid, house_id: h ? h.id : "H_" + cleanKey(finalAddr), addr: finalAddr, district: h ? h.district : f.district, kind: f.kind, status: f.status, org: f.org, reason: f.reason, req_num: reqNum, started_at: f.started_at, end_at: f.end_at, unknown_end: !!f.unknown_end };
+  });
+  document.getElementById("tau-modal").style.display = "none";
+  if (Object.keys(patch).length) await fbPatch("vl_outages", patch);
+  await syncCloud(true);
+}
+
+devEditReq = function(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum && o.status !== "closed");
+  if (!list.length) return;
+  const f = list[0];
+  const baseOrgs = ["—", "МУПВ «ВПЭС»", "КГУП «Приморский водоканал»", "АО «ДГК»", "КГУП «Примтеплоэнерго»", "АО «Оборонэнерго»", "ДРСК"];
+  const allOrgs = Array.from(new Set(baseOrgs.concat(Array.isArray(ST.cfg.customUks) ? ST.cfg.customUks : [], [f.org || "—"])));
+  const orgOpts = allOrgs.map(o => '<option value="' + esc(o) + '"' + (o === f.org ? " selected" : "") + '>' + esc(o) + '</option>').join("");
+  const endVal = (!f.unknown_end && f.end_at && f.end_at !== "1970-01-01T00:00:00.000Z")
+    ? new Date(new Date(f.end_at).getTime() + 10 * 3600000).toISOString().slice(0, 16) : "";
+  const box = getTauModal();
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:400px;width:100%">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Изменить заявку ' + esc(reqNum) + '</div>' +
+    '<div class="sub" style="margin-bottom:3px">Организация / УК</div><select class="inp" id="ed-req-org" style="margin-bottom:8px">' + orgOpts + '</select>' +
+    '<div class="sub" style="margin-bottom:3px">Причина отключения</div><input class="inp" id="ed-req-rsn" value="' + esc(f.reason || "—") + '" style="margin-bottom:8px">' +
+    '<div class="sub" style="margin-bottom:3px">Дата и время окончания</div><input class="inp" id="ed-req-end" type="datetime-local" value="' + endVal + '" style="margin-bottom:6px">' +
+    '<label class="sub" style="display:flex;align-items:center;gap:6px;margin-bottom:12px"><input type="checkbox" id="ed-req-unk"' + (f.unknown_end ? " checked" : "") + '> Время окончания неизвестно</label>' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" onclick="saveEditReqModal(\'' + esc(reqNum) + '\')">💾 Сохранить</button>' +
+    '<button type="button" class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+  box.style.display = "flex";
+};
+
+async function saveEditReqModal(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum && o.status !== "closed");
+  if (!list.length) return;
+  const org = document.getElementById("ed-req-org").value || "—";
+  const reason = document.getElementById("ed-req-rsn").value.trim() || "—";
+  const eVal = document.getElementById("ed-req-end").value;
+  const unkEnd = document.getElementById("ed-req-unk").checked;
+  const endIso = (!unkEnd && eVal) ? new Date(eVal).toISOString() : "";
+  const patch = {};
+  list.forEach(o => {
+    patch[cleanKey(o.id) + "/org"] = org;
+    patch[cleanKey(o.id) + "/reason"] = reason;
+    patch[cleanKey(o.id) + "/end_at"] = endIso;
+    patch[cleanKey(o.id) + "/unknown_end"] = unkEnd;
+  });
+  document.getElementById("tau-modal").style.display = "none";
+  await fbPatch("vl_outages", patch);
+  await syncCloud(true);
+}
+
+async function deleteNewsItem(nid) {
+  if (!confirm("Удалить эту новость?")) return;
+  await fbDel("vl_news/" + cleanKey(nid));
+  ST.news = ST.news.filter(n => n.id !== nid);
+  render();
+}
+
+function cleanExpiredNews() {
+  const maxAge = 3 * 24 * 3600000;
+  const now = Date.now();
+  const delPatch = {};
+  ST.news = ST.news.filter(n => {
+    const ts = new Date(n.created_at || 0).getTime();
+    if (ts > 0 && (now - ts) > maxAge) {
+      delPatch[cleanKey(n.id)] = null;
+      return false;
+    }
+    return true;
+  });
+  if (Object.keys(delPatch).length) fbPatch("vl_news", delPatch);
+}
+
+paintNews = function() {
+  cleanExpiredNews();
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const L = ['<div class="card"><div class="ctitle"><span>📰 Новости и сводки города</span></div>'];
+  if (!ST.news.length) L.push('<div class="sub">Новостей пока нет</div>');
+  ST.news.forEach(n => {
+    L.push('<div class="row-item" style="cursor:default"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">');
+    L.push('<div style="font-weight:800;font-size:15px">' + esc(n.title) + '</div>');
+    if (isDev) L.push('<button type="button" class="btn sm bad" onclick="deleteNewsItem(\'' + esc(n.id) + '\')">🗑️</button>');
+    L.push('</div><div style="margin-top:4px">' + esc(n.text) + '</div>');
+    if (n.img) L.push('<img class="news-img" src="' + esc(n.img) + '">');
+    L.push('<div class="sub" style="margin-top:5px;font-size:11px">' + fmtTime(n.created_at) + ' · ' + esc(n.author || "Редакция") + '</div></div>');
+  });
+  L.push('</div>');
+  return L.join("");
+};
+
+const _origPaintHomeNews3d = paintHome;
+paintHome = function() {
+  cleanExpiredNews();
+  return _origPaintHomeNews3d();
+};
+
+render();
 
 </script>
 </body>
