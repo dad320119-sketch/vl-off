@@ -2451,6 +2451,106 @@ renderChart = function() {
 };
 
 render();
+const _origPaintHomeReqCnt = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeReqCnt();
+  const planReqs = new Set(ST.outages.filter(o => o.status === "planned").map(o => o.req_num || o.id)).size;
+  html = html.replace(/🗓️ Плановые \(\d+\)/, "🗓️ Плановые (" + planReqs + ")");
+  return html;
+};
+
+fmtLiveDurRu = function(sIso, eIso, unkEnd) {
+  const sMs = new Date(sIso || 0).getTime();
+  if (!sMs) return "—";
+  const now = Date.now();
+  const isUnk = unkEnd || !eIso || eIso === "1970-01-01T00:00:00.000Z" || Number(eIso) === 0;
+  let targetMs;
+  if (sMs > now) {
+    if (isUnk) return "по плану";
+    targetMs = new Date(eIso).getTime();
+  } else {
+    targetMs = isUnk ? now : Math.min(now, new Date(eIso).getTime());
+  }
+  const diffMin = Math.max(1, Math.floor((targetMs - sMs) / 60000));
+  if (diffMin < 60) {
+    const m10 = diffMin % 10, m100 = diffMin % 100;
+    const w = (m10 === 1 && m100 !== 11) ? "минута" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "минуты" : "минут";
+    return diffMin + " " + w;
+  }
+  const hrs = Math.round(diffMin / 60);
+  const m10 = hrs % 10, m100 = hrs % 100;
+  const w = (m10 === 1 && m100 !== 11) ? "час" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "часа" : "часов";
+  return hrs + " " + w;
+};
+
+function fmtStartInRu(startIso) {
+  const diffMin = Math.floor((new Date(startIso).getTime() - Date.now()) / 60000);
+  if (diffMin <= 0) return "";
+  if (diffMin < 60) {
+    const m10 = diffMin % 10, m100 = diffMin % 100;
+    const w = (m10 === 1 && m100 !== 11) ? "минуту" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "минуты" : "минут";
+    return "начнётся через " + diffMin + " " + w;
+  }
+  const hrs = Math.round(diffMin / 60);
+  if (hrs >= 48) {
+    const days = Math.round(hrs / 24);
+    const d10 = days % 10, d100 = days % 100;
+    const dw = (d10 === 1 && d100 !== 11) ? "день" : (d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14)) ? "дня" : "дней";
+    return "начнётся через " + days + " " + dw;
+  }
+  const m10 = hrs % 10, m100 = hrs % 100;
+  const w = (m10 === 1 && m100 !== 11) ? "час" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "часа" : "часов";
+  return "начнётся через " + hrs + " " + w;
+}
+
+const _origPaintReqPlanTime = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqPlanTime(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const first = list[0];
+  const stMs = new Date(first.started_at || 0).getTime();
+  if (stMs > Date.now()) {
+    const stIn = fmtStartInRu(first.started_at);
+    if (stIn) {
+      html = html.replace(/<span class="sub">\(актуально ещё [^)]+\)<\/span>/, '<span class="sub">(' + stIn + ')</span>');
+      if (!html.includes(stIn)) {
+        const target = fmtShortRu(first.end_at) + '</b>';
+        html = html.replace(target, target + ' <span class="sub">(' + stIn + ')</span>');
+      }
+    }
+  }
+  return html;
+};
+
+const _origPaintListCleanReps = paintList;
+paintList = function() {
+  return _origPaintListCleanReps().replace(/<div class="sub" style="margin-top:4px">(?:\d+ жалоб[аы]?|нет жалоб)<\/div>/g, "");
+};
+
+devChangeDistrict = async function() {
+  const txtVal = (document.getElementById("mng-htxt")?.value || "").trim().toLowerCase();
+  const selVal = (document.getElementById("mng-hsel")?.value || "").trim().toLowerCase();
+  const q = txtVal || selVal;
+  if (!q) return alert("Выберите дом из списка или впишите адрес");
+  const h = ST.houses.find(x => x.addr.toLowerCase() === q) || ST.houses.find(x => x.addr.toLowerCase().includes(q));
+  if (!h) return alert("Дом не найден в базе");
+  const newDist = document.getElementById("mng-dist").value;
+  h.district = newDist;
+  await fbPatch("vl_houses/" + cleanKey(h.id), { district: newDist });
+  const outPatch = {};
+  ST.outages.forEach(o => {
+    if (o.addr.toLowerCase() === h.addr.toLowerCase()) {
+      o.district = newDist;
+      outPatch[cleanKey(o.id) + "/district"] = newDist;
+    }
+  });
+  if (Object.keys(outPatch).length) await fbPatch("vl_outages", outPatch);
+  alert("Район дома «" + h.addr + "» изменён на: " + newDist);
+  render();
+};
+
+render();
 
 </script>
 </body>
