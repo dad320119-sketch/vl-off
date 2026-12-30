@@ -2276,6 +2276,55 @@ paintProfile = function() {
 };
 
 render();
+renderChart = function() {
+  const now = Date.now();
+  const is60 = ST.chartMode === "60m";
+  const buckets = is60 ? 12 : 24;
+  const stepMs = is60 ? 5 * 60000 : 3600000;
+  const arr = Array.from({ length: buckets }, () => ({ cold: 0, el: 0, hot: 0, heat: 0, total: 0 }));
+
+  ST.outages.forEach(o => {
+    const diff = now - new Date(o.started_at || 0).getTime();
+    if (diff >= 0 && diff < buckets * stepMs) {
+      const idx = buckets - 1 - Math.floor(diff / stepMs);
+      const k = normKind(o.kind);
+      if (idx >= 0 && idx < buckets && arr[idx][k] !== undefined) {
+        arr[idx][k]++;
+        arr[idx].total++;
+      }
+    }
+  });
+
+  const max = Math.max(1, ...arr.map(x => x.total));
+  const colors = { cold: "#38bdf8", el: "#8b5cf6", hot: "#ef4444", heat: "#f97316" };
+  const L = ['<div class="card"><div class="ctitle"><span>📈 Динамика отключений</span><div class="tabs" style="margin:0">'];
+  L.push('<button type="button" class="tab ' + (!is60 ? "act" : "") + '" onclick="ST.chartMode=\'24h\';render()">24 часа</button>');
+  L.push('<button type="button" class="tab ' + (is60 ? "act" : "") + '" onclick="ST.chartMode=\'60m\';render()">60 мин</button></div></div><div class="chart-bars">');
+
+  arr.forEach(b => {
+    if (!b.total) {
+      L.push('<div class="cbar" style="height:4px;opacity:.25"></div>');
+      return;
+    }
+    const totH = Math.max(8, Math.round((b.total / max) * 74));
+    L.push('<div style="flex:1;height:' + totH + 'px;display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden">');
+    ["cold", "el", "hot", "heat"].forEach(k => {
+      if (b[k] > 0) {
+        const pct = (b[k] / b.total) * 100;
+        L.push('<div style="height:' + pct + '%;background:' + colors[k] + ';min-height:2px"></div>');
+      }
+    });
+    L.push('</div>');
+  });
+
+  L.push('</div><div class="sub" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:7px;font-size:11px">');
+  L.push('<span><b style="color:#38bdf8">●</b> ХВС</span><span><b style="color:#8b5cf6">●</b> Свет</span><span><b style="color:#ef4444">●</b> ГВС</span><span><b style="color:#f97316">●</b> Тепло</span></div>');
+  L.push('<div class="sub" style="display:flex;justify-content:space-between;margin-top:4px">');
+  L.push('<span>' + (is60 ? "60 мин назад" : "24 ч. назад") + '</span><span>Отключений за период: <b>' + arr.reduce((a, b) => a + b.total, 0) + '</b></span><span>Сейчас</span></div></div>');
+  return L.join("");
+};
+
+render();
 
 </script>
 </body>
