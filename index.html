@@ -2106,6 +2106,20 @@ paintReq = function(reqNum) {
 };
 
 render();
+const _origPaintHouseReason = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseReason(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  ST.outages.filter(o => o.addr === h.addr && o.status === "active").forEach(cur => {
+    const rsnTxt = String(cur.reason || "—").trim() || "—";
+    const re = new RegExp('(Заявка ' + esc(cur.req_num).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '<\\/span>) · <span style="color:var\\(--sub\\)">[^<]*<\\/span>');
+    html = html.replace(re, '$1 · <span style="color:var(--sub)">' + esc(rsnTxt) + '</span>');
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
