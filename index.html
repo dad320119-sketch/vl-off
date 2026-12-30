@@ -2325,6 +2325,11 @@ renderChart = function() {
 };
 
 render();
+const _origPaintHouseNoLink = paintHouse;
+paintHouse = function(hid) {
+  return _origPaintHouseNoLink(hid).replace(/<div class="sub" style="margin-top:8px">🔗 Привязанные соседи:[\s\S]*?<\/div>/, "");
+};
+render();
 
 </script>
 </body>
