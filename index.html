@@ -2330,6 +2330,70 @@ paintHouse = function(hid) {
   return _origPaintHouseNoLink(hid).replace(/<div class="sub" style="margin-top:8px">🔗 Привязанные соседи:[\s\S]*?<\/div>/, "");
 };
 render();
+(function initSmoothAnimations() {
+  const st = document.createElement("style");
+  st.textContent = `
+    @keyframes tauFadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes tauPopIn {
+      from { opacity: 0; transform: scale(0.95); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    #app > .card {
+      animation: tauFadeUp .28s cubic-bezier(.22,1,.36,1) both;
+    }
+    #app > .card:nth-child(2) { animation-delay: .04s; }
+    #app > .card:nth-child(3) { animation-delay: .08s; }
+    #app > .card:nth-child(4) { animation-delay: .12s; }
+    .res-tile, .btn, .tab, .ibtn, .row-item, .nbtn {
+      transition: transform .15s ease, background-color .2s ease, border-color .2s ease, opacity .15s ease;
+    }
+    .res-tile:active, .btn:active, .tab:active, .ibtn:active, .nbtn:active {
+      transform: scale(0.97);
+    }
+    .row-item:active {
+      transform: scale(0.99);
+      opacity: .85;
+    }
+    .sdrop {
+      animation: tauFadeUp .18s ease-out both;
+    }
+    #tau-modal > div {
+      animation: tauPopIn .22s cubic-bezier(.22,1,.36,1) both;
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
+const _origPaintHouseHadToday = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseHadToday(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  const hOut = ST.outages.filter(o => o.addr === h.addr);
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const isAct = hOut.some(o => o.kind === k && o.status === "active");
+    if (isAct) return;
+    const hadToday = hOut.some(o => o.kind === k && o.status === "closed" && isSameVlDay(o.started_at));
+    if (!hadToday) return;
+
+    const linkHtml = '<div style="margin-top:4px"><span class="ulink" style="font-size:12px" onclick="ST.histFilter=\'' + k + '\';render();setTimeout(()=>document.querySelectorAll(\'.card\')[2]?.scrollIntoView({behavior:\'smooth\'}),40)">сегодня были отключения</span></div>';
+    const header = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>';
+    const idx = html.indexOf(header);
+    if (idx !== -1) {
+      const closeRow = html.indexOf('</div></div>', idx);
+      if (closeRow !== -1) {
+        html = html.slice(0, closeRow) + linkHtml + html.slice(closeRow);
+      }
+    }
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
