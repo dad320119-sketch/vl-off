@@ -2120,6 +2120,162 @@ paintHouse = function(hid) {
 };
 
 render();
+renderChart = function() {
+  const now = Date.now();
+  const is60 = ST.chartMode === "60m";
+  const buckets = is60 ? 12 : 24;
+  const stepMs = is60 ? 5 * 60000 : 3600000;
+  const arr = new Array(buckets).fill(0);
+  ST.outages.forEach(o => {
+    const diff = now - new Date(o.started_at || 0).getTime();
+    if (diff >= 0 && diff < buckets * stepMs) {
+      const idx = buckets - 1 - Math.floor(diff / stepMs);
+      if (idx >= 0 && idx < buckets) arr[idx]++;
+    }
+  });
+  const max = Math.max(1, ...arr);
+  const L = ['<div class="card"><div class="ctitle"><span>📈 Динамика отключений</span><div class="tabs" style="margin:0">'];
+  L.push('<button type="button" class="tab ' + (!is60 ? "act" : "") + '" onclick="ST.chartMode=\'24h\';render()">24 часа</button>');
+  L.push('<button type="button" class="tab ' + (is60 ? "act" : "") + '" onclick="ST.chartMode=\'60m\';render()">60 мин</button></div></div><div class="chart-bars">');
+  arr.forEach(v => L.push('<div class="cbar ' + (v > max * 0.65 && v > 0 ? "hi" : "") + '" style="height:' + Math.max(5, Math.round((v / max) * 74)) + 'px"></div>'));
+  L.push('</div><div class="sub" style="display:flex;justify-content:space-between;margin-top:5px">');
+  L.push('<span>' + (is60 ? "60 мин назад" : "24 ч. назад") + '</span><span>Отключений за период: <b>' + arr.reduce((a, b) => a + b, 0) + '</b></span><span>Сейчас</span></div></div>');
+  return L.join("");
+};
+
+runSmartBots = async function(forceNow) {
+  if (!ST.cfg.botsEnabled && !forceNow) return;
+  if (!ST.houses.length) return;
+  const hr = vlNow().getHours();
+  if (!forceNow && hr >= 3 && hr < 6) return;
+  const interval = (hr >= 14 && hr < 17) ? 8 * 60000 : 20 * 60000;
+  if (!forceNow && Date.now() - (ST.cfg.lastBotRun || 0) < interval) return;
+
+  const botNames = ["@alex_vl", "@marina25", "@dima_dv", "@olga_vdk", "@sergey_125", "@irina_vl", "@artem_dv", "@max_vl", "@lena_prim", "@igor_vdk"];
+  const cmtHouse = ST.houses[Math.floor(Math.random() * ST.houses.length)];
+  const hasOut = ST.outages.some(o => o.addr === cmtHouse.addr && o.status === "active");
+  const existingCmts = ST.reports.filter(r => r.addr === cmtHouse.addr && r.status === "comment");
+  const cUser = botNames[Math.floor(Math.random() * botNames.length)];
+  let cText = "";
+  if (existingCmts.length && Math.random() < 0.5 && existingCmts[0].user_name !== cUser) {
+    const prev = existingCmts[0].user_name;
+    cText = [`${prev}, звонил в аварийку, сказали бригада уже на линии, ждём включения.`, `${prev}, у нас в соседнем подъезде то же самое с утра.`, `${prev}, наша УК как обычно трубку не берёт.`][Math.floor(Math.random() * 3)];
+  }
+  if (!cText) {
+    cText = (hasOut ? [
+      "Опять наш дом первый под отключение попал, каждый месяц одно и то же.",
+      "Только стирку запустила и воду вырубили, надеюсь по нормативу за 4 часа сделают.",
+      "Хорошо хоть здесь сразу видно номер заявки и телефон диспетчера."
+    ] : [
+      "Наша УК вообще не шевелится, в подвале вечно сырость.",
+      "Дом старый, коммуникации давно пора менять, латают каждый сезон.",
+      "Квитанции приносят исправно, а как проблема — дозвониться нереально."
+    ])[Math.floor(Math.random() * 3)];
+  }
+  const cid = "C_BOT_" + Date.now();
+  const cmt = { id: cid, house_id: cmtHouse.id, addr: cmtHouse.addr, kind: "comment", user_name: cUser, text: cText, status: "comment", is_bot: true, likes: 0, created_at: new Date().toISOString() };
+  ST.reports.unshift(cmt);
+  await fbPut(`vl_reports/${cid}`, cmt);
+  ST.cfg.lastBotRun = Date.now();
+  await fbPut("vl_cfg/lastBotRun", ST.cfg.lastBotRun);
+};
+
+paintHouse = function(hid) {
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return '<div class="card">Дом не найден</div>';
+  const hOut = ST.outages.filter(o => o.addr === h.addr);
+  const actOut = hOut.filter(o => o.status === "active");
+  const isMy = ST.myHouseId === h.id;
+  const isSub = ST.subHouses.includes(h.id);
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const neighList = getNeighborHouses(h);
+  const neighMap = new Map(neighList.map(x => [x.addr, x]));
+  const cmts = ST.reports.filter(r => r.addr === h.addr && r.status === "comment");
+  const allHist = hOut.filter(o => ST.histFilter === "all" || o.kind === ST.histFilter)
+    .sort((a, b) => new Date(b.started_at || 0) - new Date(a.started_at || 0));
+
+  const L = ['<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div>'];
+  L.push('<div style="font-size:18px;font-weight:800">' + esc(h.addr) + '</div>');
+  L.push('<div class="sub">' + esc(h.district || "Владивосток") + ' · Индекс: <b>' + esc(h.zip || "690000") + '</b> · Подписчиков: <b>' + (14 + (h.addr.length % 19) + (isSub ? 1 : 0)) + '</b></div></div>');
+  L.push('<button type="button" class="ibtn" onclick="go(\'home\')">← Назад</button></div>');
+  L.push('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">');
+  L.push('<button type="button" class="btn sm ' + (isMy ? "ok" : "sec") + '" onclick="ST.myHouseId=\'' + esc(h.id) + '\';localStorage.setItem(\'vl_my_house\',\'' + esc(h.id) + '\');render()">' + (isMy ? "★ Мой дом" : "☆ Сделать моим домом") + '</button>');
+  L.push('<button type="button" class="btn sm ' + (isSub ? "pri" : "sec") + '" onclick="toggleSub(\'' + esc(h.id) + '\')">' + (isSub ? "🔔 Вы подписаны" : "🔕 Подписаться") + '</button></div>');
+  if (Array.isArray(h.neighbors) && h.neighbors.length) {
+    const nLinks = h.neighbors.map(na => {
+      const nh = ST.houses.find(x => x.addr.toLowerCase() === na.toLowerCase());
+      return nh ? '<span class="ulink" onclick="go(\'house\',\'' + esc(nh.id) + '\')">' + esc(nh.addr) + '</span>' : esc(na);
+    }).join(", ");
+    L.push('<div class="sub" style="margin-top:8px">🔗 Привязанные соседи: ' + nLinks + '</div>');
+  }
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>🔌 Коммунальные услуги в доме</span><span class="sub">Норматив: 4 ч.</span></div>');
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    const cur = actOut.find(o => o.kind === k);
+    const nearOut = ST.outages.filter(o => o.status === "active" && neighMap.has(o.addr) && o.kind === k);
+    L.push('<div class="sw-row" style="display:block"><div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>');
+    if (cur) {
+      const rsnTxt = String(cur.reason || "—").trim() || "—";
+      const endTxt = (cur.unknown_end || !cur.end_at || cur.end_at === "1970-01-01T00:00:00.000Z" || Number(cur.end_at) === 0) ? "время окончания неизвестно" : ("до " + fmtTime(cur.end_at));
+      L.push('<div class="sub" style="color:var(--warn);margin-top:3px">Отключено · <span class="ulink" onclick="go(\'req\',\'' + esc(cur.req_num) + '\')">Заявка ' + esc(cur.req_num) + '</span> · <span style="color:var(--sub)">' + esc(rsnTxt) + '</span> (' + endTxt + ')</div>');
+    } else if (nearOut.length) {
+      const f = nearOut[0];
+      const endTxt = (f.unknown_end || !f.end_at || f.end_at === "1970-01-01T00:00:00.000Z" || Number(f.end_at) === 0) ? "" : (" до " + fmtShortRu(f.end_at));
+      const uAddrs = Array.from(new Set(nearOut.map(o => o.addr))).slice(0, 6);
+      const links = uAddrs.map(a => { const nh = neighMap.get(a); return nh ? '<span class="ulink" onclick="go(\'house\',\'' + esc(nh.id) + '\')">' + esc(a) + '</span>' : esc(a); }).join(", ");
+      L.push('<div style="font-size:13px;margin-top:4px">нет по соседству' + endTxt + '<div style="margin-top:2px">' + links + '</div></div>');
+    } else {
+      L.push('<div class="sub" style="margin-top:2px">Подаётся в штатном режиме</div>');
+    }
+    L.push('</div>');
+  });
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>🏢 Паспорт дома и УК</span>');
+  if (isDev) L.push('<button type="button" class="btn sm sec" onclick="openPassportModal(\'' + esc(h.id) + '\')">✏️ Изменить</button>');
+  L.push('</div><div class="sub">Управляющая организация: <b>' + esc(h.uk || "УК г. Владивостока") + '</b></div>');
+  L.push('<div class="sub" style="margin-top:4px">Диспетчерская УК: <a href="tel:' + esc(h.uk_phone || "") + '"><b>' + esc(h.uk_phone || "8 (423) 222-23-33") + '</b></a></div>');
+  L.push('<div class="sub" style="margin-top:4px">Индекс: <b>' + esc(h.zip || "690000") + '</b> · Год постройки: <b>' + esc(h.year || "1985") + '</b> · Материал стен: <b>' + esc(h.material || "Панельный") + '</b></div>');
+  L.push('<div class="sub" style="margin-top:4px">Этажей: <b>' + esc(h.floors || "9") + '</b> · Подъездов: <b>' + esc(h.entrances || "4") + '</b> · Квартир: <b>' + esc(h.flats || "144") + '</b></div></div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>📜 История отключений (' + allHist.length + ')</span></div><div class="tabs">');
+  [["all", "Все"], ["cold", "ХВС"], ["hot", "ГВС"], ["el", "Свет"], ["heat", "Тепло"]].forEach(([id, lb]) => {
+    L.push('<button type="button" class="tab ' + (ST.histFilter === id ? "act" : "") + '" onclick="ST.histFilter=\'' + id + '\';render()">' + lb + '</button>');
+  });
+  L.push('</div>');
+  if (!allHist.length) L.push('<div class="sub">Записей об отключениях по этому дому пока нет</div>');
+  allHist.forEach(o => {
+    L.push('<div class="row-item" onclick="go(\'req\',\'' + esc(o.req_num) + '\')"><div style="display:flex;justify-content:space-between">');
+    L.push('<b>' + (RES[o.kind]?.ico || "") + ' ' + (RES[o.kind]?.name || o.kind) + '</b>');
+    L.push('<span class="pill ' + (o.status === "active" ? "warn" : o.status === "planned" ? "plan" : "ok") + '">' + (o.status === "active" ? "Активно" : o.status === "planned" ? "Плановое" : "Завершено") + '</span></div>');
+    L.push('<div class="sub" style="margin-top:3px">' + esc(o.reason || "Работы на сетях") + '</div>');
+    L.push('<div class="sub" style="margin-top:3px;font-size:11px">' + fmtTime(o.started_at) + ' — ' + fmtTime(o.end_at) + ' · <span class="ulink">' + esc(o.req_num) + '</span></div></div>');
+  });
+  L.push('</div>');
+
+  L.push('<div class="card"><div class="ctitle"><span>💬 Комментарии жильцов (' + cmts.length + ')</span></div>');
+  L.push('<div style="display:flex;gap:6px;margin-bottom:10px"><input class="inp" id="cmt-inp" placeholder="Написать сообщение соседям...">');
+  L.push('<button type="button" class="btn" onclick="addComment(\'' + esc(h.id) + '\')">Отправить</button></div>');
+  if (!cmts.length) L.push('<div class="sub">Комментариев пока нет — станьте первым!</div>');
+  cmts.slice(0, 25).forEach(c => {
+    L.push('<div class="cmt"><div style="display:flex;justify-content:space-between;font-size:12px"><b>' + esc(c.user_name || "@resident") + '</b><span class="sub">' + fmtTime(c.created_at) + '</span></div>');
+    L.push('<div style="margin-top:4px">' + esc(c.text) + '</div>');
+    L.push('<div style="margin-top:5px;font-size:12px"><span class="ulink" onclick="likeComment(\'' + esc(c.id) + '\')">👍 ' + (c.likes || 0) + '</span></div></div>');
+  });
+  L.push('</div>');
+  return L.join("");
+};
+
+const _origProfNoReps = paintProfile;
+paintProfile = function() {
+  let html = _origProfNoReps();
+  html = html.replace(/<div class="card"><div class="ctitle"><span>📥 Жалобы[\s\S]*?<\/div><div class="card"><div class="ctitle"><span>⚡ Заявки/, '<div class="card"><div class="ctitle"><span>⚡ Заявки');
+  html = html.replace(/<button type="button" class="btn sm sec" onclick="runSmartBots\(true\)\.then\(\(\)=>render\(\)\)">📩 Жалобы ботов<\/button>/, "");
+  return html;
+};
+
+render();
 
 </script>
 </body>
