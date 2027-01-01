@@ -185,7 +185,7 @@ def main():
         page.on("response", on_resp)
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
         page.wait_for_timeout(3500)
-        if len(buildings) < 10:
+        if not buildings:
             print(f"VL.RU отдал пустой пакет ({len(buildings)} домов) — пропускаем!")
             browser.close()
             return
