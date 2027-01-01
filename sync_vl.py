@@ -342,5 +342,60 @@ def fb_upsert(table, rows):
             save_new_orgs_to_cfg(extra_orgs)
     _orig_fb_upsert_src(table, rows)
 
+def sync_house_passports(limit=25):
+    hs_all = fb_get_list("vl_houses")
+    targets = []
+    for h in hs_all:
+        if h.get("info_loaded"):
+            continue
+        hid = str(h.get("id") or "")
+        m = re.search(r"HC_REAL_(\d+)", hid)
+        if m:
+            targets.append((h, m.group(1)))
+    if not targets:
+        return
+    updated = []
+    with sync_playwright() as p:
+        br = p.chromium.launch(headless=True)
+        pg = br.new_page()
+        for h, b_id in targets[:limit]:
+            try:
+                pg.goto(f"{BASE_VL}/off/b/info/{b_id}", wait_until="domcontentloaded", timeout=15000)
+                pg.wait_for_timeout(700)
+                lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+                patch = {"info_loaded": True}
+                for i, ln in enumerate(lns):
+                    nxt = lns[i + 1] if i + 1 < len(lns) else ""
+                    low = ln.lower()
+                    if low == "почтовый индекс" and nxt.isdigit():
+                        patch["zip"] = nxt
+                    elif low == "ввод в эксплуатацию" and re.match(r"^\d{4}$", nxt):
+                        patch["year"] = nxt
+                    elif low == "материал стен" and nxt:
+                        patch["material"] = nxt
+                    elif low == "количество этажей" and nxt.isdigit():
+                        patch["floors"] = nxt
+                    elif low == "количество подъездов" and nxt.isdigit():
+                        patch["entrances"] = nxt
+                    elif low.startswith("общая площадь мкд") and nxt:
+                        patch["area"] = nxt
+                    elif low == "управляющая компания" and nxt:
+                        patch["uk"] = nxt
+                    elif low == "центральное отопление" and nxt:
+                        patch["has_heat"] = nxt
+                    elif low == "горячее водоснабжение" and nxt:
+                        patch["has_hot"] = nxt
+                    elif low == "холодное водоснабжение" and nxt:
+                        patch["has_cold"] = nxt
+                h.update(patch)
+                updated.append(h)
+            except Exception:
+                pass
+        br.close()
+    if updated:
+        fb_upsert("vl_houses", updated)
+        print(f"Passports synced: {len(updated)} houses.")
+
 if __name__ == "__main__":
     main()
+    sync_house_passports(25)
