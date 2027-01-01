@@ -2666,6 +2666,176 @@ publishFullOutage = async function() {
 };
 
 render();
+(function initVlMapStyle() {
+  if (!document.getElementById("leaflet-css")) {
+    const lk = document.createElement("link");
+    lk.id = "leaflet-css";
+    lk.rel = "stylesheet";
+    lk.href = "https://unpkg.com";
+    document.head.appendChild(lk);
+  }
+  if (!window.L && !document.getElementById("leaflet-js")) {
+    const sc = document.createElement("script");
+    sc.id = "leaflet-js";
+    sc.src = "https://unpkg.com";
+    sc.onload = () => { if (ST.page === "home" || ST.page === "map") render(); };
+    document.head.appendChild(sc);
+  }
+  const st = document.createElement("style");
+  st.textContent = `
+    .vl-map-wrap { position: relative; height: 420px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #e5e3df; }
+    .vl-map-wrap.full { position: fixed; inset: 0; height: 100vh; z-index: 950; border-radius: 0; border: none; }
+    #vl-map-box { width: 100%; height: 100%; z-index: 1; }
+    body.dark #vl-map-box .leaflet-tile-pane { filter: invert(96%) hue-rotate(180deg) brightness(92%) contrast(92%); }
+    .vl-map-tl { position: absolute; top: 10px; left: 10px; z-index: 10; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .vl-map-pill { background: rgba(255,255,255,.94); color: #181c24; border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,.12); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .vl-map-tr { position: absolute; top: 10px; right: 10px; z-index: 10; display: flex; flex-direction: column; gap: 6px; }
+    .vl-map-zbox { background: rgba(255,255,255,.94); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.12); display: flex; flex-direction: column; }
+    .vl-map-zbtn { width: 32px; height: 32px; border: none; background: transparent; color: #181c24; font-size: 17px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid rgba(0,0,0,.08); }
+    .vl-map-zbtn:last-child { border-bottom: none; }
+    .vl-map-leg { position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 10; background: rgba(255,255,255,.88); backdrop-filter: blur(4px); color: #181c24; border-radius: 8px; padding: 5px 10px; font-size: 11px; font-weight: 600; display: flex; justify-content: space-around; flex-wrap: wrap; gap: 6px; }
+    .leaflet-popup-content-wrapper { background: #ffffff !important; color: #181c24 !important; border-radius: 10px !important; box-shadow: 0 6px 24px rgba(0,0,0,.18) !important; padding: 4px !important; }
+    .leaflet-popup-content { margin: 12px 14px !important; min-width: 230px; }
+    .leaflet-popup-tip { background: #ffffff !important; }
+  `;
+  document.head.appendChild(st);
+})();
+
+const GEO_CACHE = JSON.parse(localStorage.getItem("vl_geo_cache") || "{}");
+let _vlMap = null;
+let _vlAutoFocus = false;
+let _vlMapFull = false;
+
+const DIST_CENTERS = {
+  "Ленинский район": [43.1165, 131.9080],
+  "Первореченский район": [43.1480, 131.9120],
+  "Первомайский район": [43.0950, 131.9250],
+  "Советский район": [43.1950, 131.9280],
+  "Фрунзенский район": [43.1120, 131.8780],
+  "о. Русский": [43.0250, 131.8900]
+};
+
+async function resolveHouseLatLng(h) {
+  if (Array.isArray(h.coords) && h.coords.length >= 2) {
+    return [Number(h.coords[1]), Number(h.coords[0])];
+  }
+  if (GEO_CACHE[h.addr]) return GEO_CACHE[h.addr];
+  try {
+    const q = encodeURIComponent("Владивосток, " + h.addr);
+    const r = await fetch(`https://openstreetmap.org{q}`);
+    const data = await r.json();
+    if (Array.isArray(data) && data[0]) {
+      const pair = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+      GEO_CACHE[h.addr] = pair;
+      localStorage.setItem("vl_geo_cache", JSON.stringify(GEO_CACHE));
+      return pair;
+    }
+  } catch (e) {}
+  const base = DIST_CENTERS[h.district] || [43.1198, 131.8869];
+  const hash = Array.from(h.addr).reduce((a, c) => a + c.charCodeAt(0), 0);
+  return [base[0] + ((hash % 40) - 20) * 0.00035, base[1] + (((hash * 7) % 40) - 20) * 0.00045];
+}
+
+function toggleVlMapFull() {
+  _vlMapFull = !_vlMapFull;
+  const w = document.getElementById("vl-map-wrap");
+  if (w) w.classList.toggle("full", _vlMapFull);
+  if (_vlMap) setTimeout(() => _vlMap.invalidateSize(), 60);
+}
+
+function toggleVlAutoFocus(cb) {
+  _vlAutoFocus = cb.checked;
+  mountVlMap();
+}
+
+async function mountVlMap() {
+  const el = document.getElementById("vl-map-box");
+  if (!el || !window.L) return;
+  if (_vlMap) { try { _vlMap.remove(); } catch (e) {} _vlMap = null; }
+
+  const map = L.map(el, { zoomControl: false, attributionControl: false }).setView([43.1180, 131.8950], 11);
+  _vlMap = map;
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+
+  const act = ST.outages.filter(o => o.status === "active");
+  const byAddr = {};
+  act.forEach(o => { if (!byAddr[o.addr]) byAddr[o.addr] = []; byAddr[o.addr].push(o); });
+
+  const cfgMap = {
+    cold: { col: "#2b90d9", ico: "💧" },
+    hot:  { col: "#f26430", ico: "🔥" },
+    el:   { col: "#8b6ce8", ico: "⚡" },
+    heat: { col: "#f59e0b", ico: "🌡️" }
+  };
+
+  const bounds = [];
+  for (const [addr, list] of Object.entries(byAddr)) {
+    const h = ST.houses.find(x => x.addr === addr) || { id: "", addr, district: list[0].district || "Ленинский район" };
+    const latlng = await resolveHouseLatLng(h);
+    if (!latlng) continue;
+    bounds.push(latlng);
+
+    const k = normKind(list[0].kind);
+    const mainCol = (cfgMap[k] || { col: "#2b90d9" }).col;
+    const marker = L.circleMarker(latlng, {
+      radius: 8, fillColor: mainCol, color: "#ffffff", weight: 2, opacity: 1, fillOpacity: 0.9
+    }).addTo(map);
+
+    const addrLink = h.id
+      ? `<a href="javascript:void(0)" onclick="if(_vlMapFull)toggleVlMapFull();go('house','${esc(h.id)}')" style="color:#1a6dff;font-weight:700;font-size:14px;text-decoration:none">${esc(addr)}</a>`
+      : `<b style="font-size:14px;color:#181c24">${esc(addr)}</b>`;
+
+    const rowsHtml = list.map(o => {
+      const ok = normKind(o.kind);
+      const c = cfgMap[ok] || { col: "#64748b", ico: "🔸" };
+      const rsn = esc(o.reason || "Отключение коммунальных услуг");
+      const reqLink = `<a href="javascript:void(0)" onclick="if(_vlMapFull)toggleVlMapFull();go('req','${esc(o.req_num)}')" style="color:#1a6dff;text-decoration:none">(${esc(o.req_num)})</a>`;
+      return `<div style="display:flex;align-items:center;gap:10px;margin-top:10px">` +
+        `<span style="width:28px;height:28px;border-radius:50%;background:${c.col};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0">${c.ico}</span>` +
+        `<div style="font-size:12.5px;line-height:1.35;color:#181c24">${rsn} ${reqLink}</div></div>`;
+    }).join("");
+
+    marker.bindPopup(`<div><div style="margin-bottom:4px;padding-right:14px">${addrLink}</div>${rowsHtml}</div>`);
+  }
+
+  if (_vlAutoFocus && bounds.length > 0) {
+    if (bounds.length === 1) map.setView(bounds[0], 16);
+    else map.fitBounds(bounds, { padding:, maxZoom: 16 });
+  }
+}
+
+const _origPaintHomeVlMap = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeVlMap();
+  const mapCard = '<div class="card" style="padding:10px">' +
+    '<div class="vl-map-wrap' + (_vlMapFull ? ' full' : '') + '" id="vl-map-wrap">' +
+    '<div id="vl-map-box"></div>' +
+    '<div class="vl-map-tl">' +
+      '<button type="button" class="vl-map-pill" onclick="if(_vlMapFull)toggleVlMapFull();openSummary()">Сводка →</button>' +
+      '<label class="vl-map-pill" style="font-weight:500"><input type="checkbox" ' + (_vlAutoFocus ? 'checked' : '') + ' onchange="toggleVlAutoFocus(this)"> автофокус</label>' +
+    '</div>' +
+    '<div class="vl-map-tr">' +
+      '<button type="button" class="vl-map-pill" style="padding:6px 8px" onclick="toggleVlMapFull()" title="На весь экран">⛶</button>' +
+      '<div class="vl-map-zbox">' +
+        '<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomIn()">+</button>' +
+        '<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomOut()">−</button>' +
+        '<button type="button" class="vl-map-zbtn" style="font-size:12px" onclick="if(_vlMap)_vlMap.setView([43.1180,131.8950],11)" title="Центр города">▲</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="vl-map-leg">' +
+      '<span><b style="color:#2b90d9">●</b> Холодная вода</span>' +
+      '<span><b style="color:#f26430">●</b> Горячая вода</span>' +
+      '<span><b style="color:#8b6ce8">●</b> Электричество</span>' +
+      '<span><b style="color:#f59e0b">●</b> Отопление</span>' +
+    '</div>' +
+    '</div></div>';
+
+  html = html.replace('<div class="card"><div class="ctitle"><span>📈 Динамика отключений', mapCard + '<div class="card"><div class="ctitle"><span>📈 Динамика отключений');
+  setTimeout(mountVlMap, 70);
+  return html;
+};
+
+render();
 
 </script>
 </body>
