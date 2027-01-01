@@ -3086,6 +3086,25 @@ paintHouse = function(hid) {
 
 syncCloud(true);
 render();
+async function loadUksDirect() {
+  try {
+    const dbUrl = "https://" + "playing-57d23-default-rtdb" + ".asia-southeast1.firebasedatabase.app/vl_uks.json";
+    const r = await fetch(dbUrl);
+    const d = await r.json();
+    if (d && typeof d === "object") {
+      ST.uks = Object.values(d).filter(x => x && typeof x === "object");
+      if (ST.page === "uk") render();
+    }
+  } catch (e) {}
+}
+
+const _origSyncCloudUk2 = syncCloud;
+syncCloud = async function(force) {
+  await _origSyncCloudUk2(force);
+  await loadUksDirect();
+};
+
+loadUksDirect();
 
 </script>
 </body>
