@@ -2839,6 +2839,25 @@ paintHome = function() {
 };
 
 render();
+let _vlMapHomeParent = null;
+toggleVlMapFull = function() {
+  const w = document.getElementById("vl-map-wrap");
+  if (!w) return;
+  _vlMapFull = !_vlMapFull;
+  if (_vlMapFull) {
+    _vlMapHomeParent = w.parentElement;
+    document.body.appendChild(w);
+    w.style.cssText = "position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;border-radius:0;border:none;margin:0";
+  } else {
+    w.style.cssText = "";
+    if (_vlMapHomeParent) _vlMapHomeParent.appendChild(w);
+  }
+  w.classList.toggle("full", _vlMapFull);
+  if (_vlMap) {
+    setTimeout(() => _vlMap.invalidateSize(), 60);
+    setTimeout(() => _vlMap.invalidateSize(), 250);
+  }
+};
 
 </script>
 </body>
