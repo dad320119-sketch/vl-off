@@ -1,4 +1,4 @@
-import re, json, time, urllib.request, urllib.parse
+import re, json, time, random, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
 from playwright.sync_api import sync_playwright
 
@@ -141,7 +141,6 @@ def save_new_orgs_to_cfg(upsert_outages):
             added = True
     if added:
         fb_req("PATCH", "vl_cfg", {"customUks": cur_uks})
-        print(f"Saved new UKs to Firebase: {len(cur_uks)}")
 
 def main():
     cfg = fb_req("GET", "vl_cfg") or {}
@@ -186,241 +185,146 @@ def main():
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
         page.wait_for_timeout(3500)
         if not buildings:
-            print(f"VL.RU отдал пустой пакет ({len(buildings)} домов) — пропускаем!")
+            print("VL.RU отдал пустой пакет — пропускаем!")
             browser.close()
             return
         cur_sig = json.dumps(sorted([
             (k, sorted(v.get("types") or []), sorted(str(x) for x in (v.get("blackouts") or [])))
             for k, v in buildings.items() if isinstance(v, dict) and v.get("types")
         ]), ensure_ascii=False)
-        if cur_sig == cfg.get("last_vl_sig"):
-            print("VL.RU: изменений нет, пропускаем лишнюю запись!")
-            browser.close()
-            return
-        fb_req("PATCH", "vl_cfg", {"last_vl_sig": cur_sig})
-        page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(1500)
-        lines = page.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
-        for i, line in enumerate(lines):
-            m_req = re.search(r"№(\d{4,})", line)
-            if m_req:
-                rq = m_req.group(1)
-                org_cand = lines[i + 1] if i + 1 < len(lines) else ""
-                if re.search(r"\d+\s+адрес", org_cand): org_cand = ""
-                time_line = ""
-                for back in range(max(0, i - 4), i):
-                    if re.search(r"\d{1,2}:\d{2}", lines[back]):
-                        time_line = lines[back]
-                        break
-                st_ms, en_ms = parse_time_range(time_line)
-                summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
+        if cur_sig != cfg.get("last_vl_sig"):
+            fb_req("PATCH", "vl_cfg", {"last_vl_sig": cur_sig})
+            page.goto(BASE_VL + "/off/summary/blackouts", wait_until="networkidle", timeout=30000)
+            page.wait_for_timeout(1500)
+            lines = page.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+            for i, line in enumerate(lines):
+                m_req = re.search(r"№(\d{4,})", line)
+                if m_req:
+                    rq = m_req.group(1)
+                    org_cand = lines[i + 1] if i + 1 < len(lines) else ""
+                    if re.search(r"\d+\s+адрес", org_cand): org_cand = ""
+                    time_line = ""
+                    for back in range(max(0, i - 4), i):
+                        if re.search(r"\d{1,2}:\d{2}", lines[back]):
+                            time_line = lines[back]
+                            break
+                    st_ms, en_ms = parse_time_range(time_line)
+                    summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
+            now_ms = int(time.time() * 1000)
+            active_real_ids = set()
+            new_houses = []
+            upsert_outages = []
+
+            for b_id, b_info in buildings.items():
+                if not isinstance(b_info, dict): continue
+                addr = str(b_info.get("address") or "").strip()
+                if not addr: continue
+                types = b_info.get("types") or []
+                blks = b_info.get("blackouts") or []
+                if not types or not blks: continue
+
+                a_low = addr.lower()
+                right_d = detect_district(addr, b_info.get("coordinates"), hs_all)
+                h_obj = house_by_addr.get(a_low)
+                if not h_obj:
+                    h_obj = {"id": f"HC_REAL_{b_id}", "addr": addr, "district": right_d, "subs": 55, "coords": b_info.get("coordinates")}
+                    house_by_addr[a_low] = h_obj
+                    new_houses.append(h_obj)
+                elif b_info.get("coordinates") and not h_obj.get("coords"):
+                    h_obj["coords"] = b_info.get("coordinates")
+                    new_houses.append(h_obj)
+
+                for t_raw in list(dict.fromkeys(types)):
+                    if t_raw not in TYPE_MAP: continue
+                    kind, def_rsn = TYPE_MAP[t_raw]
+                    if (h_obj["id"], kind) in manual_busy: continue
+
+                    matched_req, matched_meta = "", None
+                    for r_id in blks:
+                        m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
+                        if isinstance(m, dict) and TYPE_MAP.get(m.get("type"), ("", ""))[0] == kind:
+                            matched_req, matched_meta = str(r_id), m
+                            break
+                    if not matched_req:
+                        continue
+
+                    req_digits = re.sub(r"\D", "", matched_req)
+                    if not req_digits: continue
+                    req_num = f"№{req_digits}"
+                    st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
+                    oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
+                    active_real_ids.add(oid)
+
+                    s_info = summary_info.get(req_digits) or {}
+                    site_rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
+                    site_org = resolve_org(s_info.get("org", ""), my_orgs)
+                    site_st = s_info.get("st_ms") or now_ms
+                    site_en = s_info.get("en_ms") or 0
+
+                    ex = cur_by_id.get(oid)
+                    if ex:
+                        final_st = ex.get("started_at") if int(ex.get("started_at") or 0) > 0 else site_st
+                        final_en = ex.get("end_at") if int(ex.get("end_at") or 0) > 0 else site_en
+                        final_rsn = ex.get("reason") or str(site_rsn)[:200]
+                        ex_org = str(ex.get("org") or "—")
+                        final_org = site_org if ex_org in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") else ex_org
+                    else:
+                        final_st, final_en, final_rsn, final_org = site_st, site_en, str(site_rsn)[:200], site_org
+
+                    upsert_outages.append({
+                        "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
+                        "kind": kind, "reason": final_rsn, "org": final_org,
+                        "req_num": req_num, "status": st_mode, "started_at": final_st, "end_at": final_en, "is_mass": True
+                    })
+            req_ids = sorted({re.sub(r"\D", "", str(r.get("req_num") or "")) for r in upsert_outages if r.get("req_num")})
+            req_details = {}
+            for rq in req_ids[:15]:
+                try:
+                    page.goto(f"{BASE_VL}/off/blackout/{rq}", wait_until="domcontentloaded", timeout=15000)
+                    page.wait_for_timeout(700)
+                    lns = page.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+                    src_val, uk_val = "", ""
+                    for idx, ln in enumerate(lns):
+                        if ln.lower() == "источник данных" and idx + 1 < len(lns):
+                            src_val = lns[idx + 1]
+                        if "требуется обращение" in ln.lower() and idx + 1 < len(lns):
+                            uk_val = lns[idx + 1]
+                    req_details[rq] = {"source": src_val, "uk": uk_val}
+                except Exception:
+                    pass
+
+            extra_orgs = []
+            for r in upsert_outages:
+                rq = re.sub(r"\D", "", str(r.get("req_num") or ""))
+                det = req_details.get(rq) or {}
+                if det.get("uk"):
+                    r["org"] = det["uk"]
+                    extra_orgs.append({"org": det["uk"]})
+                if det.get("source"):
+                    r["source"] = det["source"]
+                    extra_orgs.append({"org": det["source"]})
+
+            if new_houses:
+                fb_upsert("vl_houses", new_houses)
+            if upsert_outages:
+                fb_upsert("vl_outages", upsert_outages)
+                save_new_orgs_to_cfg(upsert_outages + extra_orgs)
+
+            stale_ids = [o["id"] for o in cur_out if str(o.get("id", "")).startswith("O_REAL_") and o.get("id") not in active_real_ids]
+            if stale_ids:
+                patch_closed = {clean_fb_key(sid) + "/status": "closed" for sid in stale_ids}
+                fb_req("PATCH", "vl_outages", patch_closed)
+
+            print(f"Sync done: {len(upsert_outages)} outages, {len(summary_info)} summary cards.")
+        else:
+            print("VL.RU: изменений по отключениям нет.")
         browser.close()
-
-    if not buildings:
-        print("VL.RU: buildings пуст")
-        return
-
-    now_ms = int(time.time() * 1000)
-    active_real_ids = set()
-    new_houses = []
-    upsert_outages = []
-
-    for b_id, b_info in buildings.items():
-        if not isinstance(b_info, dict): continue
-        addr = str(b_info.get("address") or "").strip()
-        if not addr: continue
-        types = b_info.get("types") or []
-        if not types: continue
-        blks = b_info.get("blackouts") or []
-
-        a_low = addr.lower()
-        right_d = detect_district(addr, b_info.get("coordinates"), hs_all)
-        h_obj = house_by_addr.get(a_low)
-        if not h_obj:
-            h_obj = {"id": f"HC_REAL_{b_id}", "addr": addr, "district": right_d, "subs": 55, "coords": b_info.get("coordinates")}
-            house_by_addr[a_low] = h_obj
-            new_houses.append(h_obj)
-
-        for t_raw in list(dict.fromkeys(types)):
-            if t_raw not in TYPE_MAP: continue
-            kind, def_rsn = TYPE_MAP[t_raw]
-            if (h_obj["id"], kind) in manual_busy: continue
-
-            matched_req, matched_meta = "", None
-            for r_id in blks:
-                m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-                if isinstance(m, dict) and TYPE_MAP.get(m.get("type"), ("", ""))[0] == kind:
-                    matched_req, matched_meta = str(r_id), m
-                    break
-            if not matched_req and blks:
-                for r_id in blks:
-                    m = blackouts_meta.get(str(r_id)) if isinstance(blackouts_meta, dict) else None
-                    if not isinstance(m, dict) or not m.get("type"):
-                        matched_req, matched_meta = str(r_id), m
-                        break
-
-            req_digits = re.sub(r"\D", "", matched_req) or f"171{abs(hash(kind))%900+100}"
-            req_num = f"№{req_digits}"
-            st_mode = "planned" if (isinstance(matched_meta, dict) and matched_meta.get("isPlanned")) else "active"
-            oid = f"O_REAL_{st_mode}_{req_digits}_{kind}_{h_obj['id']}"
-            active_real_ids.add(oid)
-
-            s_info = summary_info.get(req_digits) or {}
-            site_rsn = (matched_meta.get("description") or def_rsn) if isinstance(matched_meta, dict) else def_rsn
-            site_org = resolve_org(s_info.get("org", ""), my_orgs)
-            site_st = s_info.get("st_ms") or now_ms
-            site_en = s_info.get("en_ms") or 0
-
-            ex = cur_by_id.get(oid)
-            if ex:
-                final_st = ex.get("started_at") if int(ex.get("started_at") or 0) > 0 else site_st
-                final_en = ex.get("end_at") if int(ex.get("end_at") or 0) > 0 else site_en
-                final_rsn = ex.get("reason") or str(site_rsn)[:200]
-                ex_org = str(ex.get("org") or "—")
-                final_org = site_org if ex_org in ("—", "-", "МУПВ «ВПЭС»", "МУПВ ВПЭС (электрические сети)", "МУПВ ВПЭС (тепловые сети)") else ex_org
-            else:
-                final_st, final_en, final_rsn, final_org = site_st, site_en, str(site_rsn)[:200], site_org
-
-            upsert_outages.append({
-                "id": oid, "house_id": h_obj["id"], "addr": h_obj["addr"], "district": h_obj["district"],
-                "kind": kind, "reason": final_rsn, "org": final_org,
-                "req_num": req_num, "status": st_mode, "started_at": final_st, "end_at": final_en, "is_mass": True
-            })
-
-    if new_houses:
-        fb_upsert("vl_houses", new_houses)
-    if upsert_outages:
-        fb_upsert("vl_outages", upsert_outages)
-        save_new_orgs_to_cfg(upsert_outages)
-
-    stale_ids = [o["id"] for o in cur_out if str(o.get("id", "")).startswith("O_REAL_") and o.get("id") not in active_real_ids]
-    if stale_ids:
-        patch_closed = {clean_fb_key(sid) + "/status": "closed" for sid in stale_ids}
-        fb_req("PATCH", "vl_outages", patch_closed)
-
-    print(f"Sync done in 1 batch: {len(upsert_outages)} active outages, {len(summary_info)} summary cards.")
-
-_orig_fb_upsert_src = fb_upsert
-def fb_upsert(table, rows):
-    if table == "vl_outages" and rows:
-        req_ids = sorted({re.sub(r"\D", "", str(r.get("req_num") or "")) for r in rows if r.get("req_num")})
-        req_details = {}
-        if req_ids:
-            try:
-                with sync_playwright() as p:
-                    br = p.chromium.launch(headless=True)
-                    pg = br.new_page()
-                    for rq in req_ids[:15]:
-                        try:
-                            pg.goto(f"{BASE_VL}/off/blackout/{rq}", wait_until="domcontentloaded", timeout=15000)
-                            pg.wait_for_timeout(800)
-                            lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
-                            src_val, uk_val = "", ""
-                            for idx, ln in enumerate(lns):
-                                if ln.lower() == "источник данных" and idx + 1 < len(lns):
-                                    src_val = lns[idx + 1]
-                                if "требуется обращение" in ln.lower() and idx + 1 < len(lns):
-                                    uk_val = lns[idx + 1]
-                            req_details[rq] = {"source": src_val, "uk": uk_val}
-                        except Exception:
-                            pass
-                    br.close()
-            except Exception as e:
-                print("Detail parse err:", e)
-        extra_orgs = []
-        for r in rows:
-            rq = re.sub(r"\D", "", str(r.get("req_num") or ""))
-            det = req_details.get(rq) or {}
-            if det.get("uk"):
-                r["org"] = det["uk"]
-                extra_orgs.append({"org": det["uk"]})
-            if det.get("source"):
-                r["source"] = det["source"]
-                extra_orgs.append({"org": det["source"]})
-        if extra_orgs:
-            save_new_orgs_to_cfg(extra_orgs)
-    _orig_fb_upsert_src(table, rows)
-
-def sync_house_passports(limit=25):
-    hs_all = fb_get_list("vl_houses")
-    targets = []
-    for h in hs_all:
-        if h.get("info_loaded"):
-            continue
-        hid = str(h.get("id") or "")
-        m = re.search(r"HC_REAL_(\d+)", hid)
-        if m:
-            targets.append((h, m.group(1)))
-    if not targets:
-        return
-    updated = []
-    with sync_playwright() as p:
-        br = p.chromium.launch(headless=True)
-        pg = br.new_page()
-        for h, b_id in targets[:limit]:
-            try:
-                pg.goto(f"{BASE_VL}/off/b/info/{b_id}", wait_until="domcontentloaded", timeout=15000)
-                pg.wait_for_timeout(700)
-                lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
-                patch = {"info_loaded": True}
-                for i, ln in enumerate(lns):
-                    nxt = lns[i + 1] if i + 1 < len(lns) else ""
-                    low = ln.lower()
-                    if low == "почтовый индекс" and nxt.isdigit():
-                        patch["zip"] = nxt
-                    elif low == "ввод в эксплуатацию" and re.match(r"^\d{4}$", nxt):
-                        patch["year"] = nxt
-                    elif low == "материал стен" and nxt:
-                        patch["material"] = nxt
-                    elif low == "количество этажей" and nxt.isdigit():
-                        patch["floors"] = nxt
-                    elif low == "количество подъездов" and nxt.isdigit():
-                        patch["entrances"] = nxt
-                    elif low.startswith("общая площадь мкд") and nxt:
-                        patch["area"] = nxt
-                    elif low == "управляющая компания" and nxt:
-                        patch["uk"] = nxt
-                    elif low == "центральное отопление" and nxt:
-                        patch["has_heat"] = nxt
-                    elif low == "горячее водоснабжение" and nxt:
-                        patch["has_hot"] = nxt
-                    elif low == "холодное водоснабжение" and nxt:
-                        patch["has_cold"] = nxt
-                h.update(patch)
-                updated.append(h)
-            except Exception:
-                pass
-        br.close()
-    if updated:
-        fb_upsert("vl_houses", updated)
-        print(f"Passports synced: {len(updated)} houses.")
-_orig_fb_upsert_nocl = fb_upsert
-def fb_upsert(table, rows):
-    if table == "vl_outages" and rows:
-        real_only = []
-        for r in rows:
-            oid = str(r.get("id") or "")
-            if oid.startswith("O_REAL_"):
-                rsn = str(r.get("reason") or "")
-                is_tmpl = rsn in (
-                    "Аварийное отключение электроснабжения",
-                    "Аварийно-восстановительные работы на сетях ХВС",
-                    "Ремонтные работы на теплотрассе ГВС",
-                    "Ремонтно-восстановительные работы на теплосетях"
-                )
-                if is_tmpl and int(r.get("end_at") or 0) == 0 and str(r.get("org") or "—") == "—":
-                    continue
-            real_only.append(r)
-        rows = real_only
-    _orig_fb_upsert_nocl(table, rows)
-
-import random
 
 def sync_house_passports(total_limit=25):
     hs_all = fb_get_list("vl_houses")
     act_addrs = {str(o.get("addr") or "").strip().lower() for o in fb_get_list("vl_outages") if o.get("status") in ("active", "planned")}
-    need_sync = [h for h in hs_all if not h.get("info_loaded") or not h.get("has_cold")]
+    need_sync = [h for h in hs_all if not h.get("has_cold")]
     if not need_sync:
         return
 
@@ -429,10 +333,8 @@ def sync_house_passports(total_limit=25):
     random.shuffle(with_out)
     random.shuffle(without_out)
 
-    act_quota = random.randint(5, 10)
-    picked = with_out[:act_quota]
-    rem_slots = max(0, total_limit - len(picked))
-    picked.extend(without_out[:rem_slots])
+    picked = with_out[:random.randint(5, 10)]
+    picked.extend(without_out[:max(0, total_limit - len(picked))])
     if not picked:
         return
 
@@ -457,32 +359,32 @@ def sync_house_passports(total_limit=25):
                     continue
 
                 pg.goto(f"{BASE_VL}/off/b/info/{b_id}", wait_until="domcontentloaded", timeout=15000)
-                pg.wait_for_timeout(700)
-                lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+                pg.wait_for_timeout(800)
+                txt = pg.evaluate("() => document.body.innerText || ''")
                 patch = {"info_loaded": True}
-                for i, ln in enumerate(lns):
-                    nxt = lns[i + 1] if i + 1 < len(lns) else ""
-                    low = ln.lower()
-                    if low == "почтовый индекс" and nxt.isdigit() and not h.get("zip"):
-                        patch["zip"] = nxt
-                    elif low == "ввод в эксплуатацию" and re.match(r"^\d{4}$", nxt) and not h.get("year"):
-                        patch["year"] = nxt
-                    elif low == "материал стен" and nxt and not h.get("material"):
-                        patch["material"] = nxt
-                    elif low == "количество этажей" and nxt.isdigit() and not h.get("floors"):
-                        patch["floors"] = nxt
-                    elif low == "количество подъездов" and nxt.isdigit() and not h.get("entrances"):
-                        patch["entrances"] = nxt
-                    elif low.startswith("общая площадь мкд") and nxt and not h.get("area"):
-                        patch["area"] = nxt
-                    elif low == "управляющая компания" and nxt and (not h.get("uk") or h.get("uk") in ("—", "УК г. Владивостока")):
-                        patch["uk"] = nxt
-                    elif low == "центральное отопление" and nxt:
-                        patch["has_heat"] = nxt
-                    elif low == "горячее водоснабжение" and nxt:
-                        patch["has_hot"] = nxt
-                    elif low == "холодное водоснабжение" and nxt:
-                        patch["has_cold"] = nxt
+
+                m_zip = re.search(r"Почтовый индекс\s+(\d{6})", txt)
+                if m_zip and not h.get("zip"): patch["zip"] = m_zip.group(1)
+                m_yr = re.search(r"Ввод в эксплуатацию\s+(\d{4})", txt)
+                if m_yr and not h.get("year"): patch["year"] = m_yr.group(1)
+                m_mat = re.search(r"Материал стен\s+([^\n]+)", txt)
+                if m_mat and not h.get("material"): patch["material"] = m_mat.group(1).strip()
+                m_fl = re.search(r"Количество этажей\s+(\d+)", txt)
+                if m_fl and not h.get("floors"): patch["floors"] = m_fl.group(1)
+                m_ent = re.search(r"Количество подъездов\s+(\d+)", txt)
+                if m_ent and not h.get("entrances"): patch["entrances"] = m_ent.group(1)
+                m_area = re.search(r"Общая площадь МКД[^\n]*?([\d.,]+)", txt)
+                if m_area: patch["area"] = m_area.group(1).strip()
+                m_uk = re.search(r"Управляющая компания\s+([^\n]+)", txt)
+                if m_uk and (not h.get("uk") or h.get("uk") in ("—", "УК г. Владивостока")):
+                    patch["uk"] = m_uk.group(1).strip()
+                m_heat = re.search(r"Центральное отопление\s+(подключено|не подключено)", txt, re.I)
+                if m_heat: patch["has_heat"] = m_heat.group(1).lower()
+                m_hot = re.search(r"Горячее водоснабжение\s+(подключено|не подключено)", txt, re.I)
+                if m_hot: patch["has_hot"] = m_hot.group(1).lower()
+                m_cold = re.search(r"Холодное водоснабжение\s+(подключено|не подключено)", txt, re.I)
+                if m_cold: patch["has_cold"] = m_cold.group(1).lower()
+
                 h.update(patch)
                 updated.append(h)
             except Exception:
@@ -491,7 +393,7 @@ def sync_house_passports(total_limit=25):
 
     if updated:
         fb_upsert("vl_houses", updated)
-        print(f"Passports synced: {len(updated)} houses (with outages + random).")
+        print(f"Passports synced: {len(updated)} houses.")
 
 if __name__ == "__main__":
     main()
