@@ -238,7 +238,7 @@ def main():
         right_d = detect_district(addr, b_info.get("coordinates"), hs_all)
         h_obj = house_by_addr.get(a_low)
         if not h_obj:
-            h_obj = {"id": f"HC_REAL_{b_id}", "addr": addr, "district": right_d, "subs": 55}
+            h_obj = {"id": f"HC_REAL_{b_id}", "addr": addr, "district": right_d, "subs": 55, "coords": b_info.get("coordinates")}
             house_by_addr[a_low] = h_obj
             new_houses.append(h_obj)
 
