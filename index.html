@@ -2858,6 +2858,92 @@ toggleVlMapFull = function() {
     setTimeout(() => _vlMap.invalidateSize(), 250);
   }
 };
+const _origPaintHousePassport = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHousePassport(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  const isDev = ST.me && ST.me.login === "@Developer";
+
+  const stBadge = val => {
+    if (!val) return '<span class="sub">нет данных</span>';
+    const isOff = String(val).toLowerCase().includes("не подключ");
+    return '<span style="color:' + (isOff ? "var(--warn)" : "var(--ok)") + ';font-weight:700">' + esc(val) + '</span>';
+  };
+
+  const pRows = [];
+  pRows.push('<div class="card"><div class="ctitle"><span>🏢 Паспорт дома и УК</span>');
+  if (isDev) pRows.push('<button type="button" class="btn sm sec" onclick="openPassportModal(\'' + esc(h.id) + '\')">✏️ Изменить</button>');
+  pRows.push('</div>');
+  pRows.push('<div class="sub">Управляющая организация: <b>' + esc(h.uk || "—") + '</b></div>');
+  if (h.uk_phone && h.uk_phone !== "8 (423) 222-23-33") {
+    pRows.push('<div class="sub" style="margin-top:4px">Диспетчерская УК: <a href="tel:' + esc(h.uk_phone) + '"><b>' + esc(h.uk_phone) + '</b></a></div>');
+  }
+  pRows.push('<div class="sub" style="margin-top:4px">Почтовый индекс: <b>' + esc(h.zip || "—") + '</b> · Ввод в эксплуатацию: <b>' + esc(h.year || "—") + '</b></div>');
+  pRows.push('<div class="sub" style="margin-top:4px">Материал стен: <b>' + esc(h.material || "—") + '</b> · Этажей: <b>' + esc(h.floors || "—") + '</b> · Подъездов: <b>' + esc(h.entrances || "—") + '</b></div>');
+  if (h.area) {
+    pRows.push('<div class="sub" style="margin-top:4px">Общая площадь МКД: <b>' + esc(h.area) + ' м²</b></div>');
+  }
+  pRows.push('<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;display:flex;flex-direction:column;gap:3px">');
+  pRows.push('<div>Центральное отопление: ' + stBadge(h.has_heat) + '</div>');
+  pRows.push('<div>Горячее водоснабжение: ' + stBadge(h.has_hot) + '</div>');
+  pRows.push('<div>Холодное водоснабжение: ' + stBadge(h.has_cold) + '</div>');
+  pRows.push('</div></div>');
+
+  html = html.replace(/<div class="card"><div class="ctitle"><span>🏢 Паспорт дома и УК[\s\S]*?<\/div><div class="card"><div class="ctitle"><span>📜 История отключений/, pRows.join("") + '<div class="card"><div class="ctitle"><span>📜 История отключений');
+  return html;
+};
+
+openPassportModal = function(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  const box = getTauModal();
+  const connOpts = cur => ['подключено', 'не подключено', ''].map(v => '<option value="' + v + '"' + ((cur || '') === v ? ' selected' : '') + '>' + (v || '— нет данных —') + '</option>').join('');
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:400px;width:100%">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Паспорт дома</div>' +
+    '<div class="sub" style="margin-bottom:3px">Управляющая компания</div><input class="inp" id="pm-uk" value="' + esc(h.uk || "") + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Телефон диспетчерской УК</div><input class="inp" id="pm-ph" value="' + esc(h.uk_phone && h.uk_phone !== "8 (423) 222-23-33" ? h.uk_phone : "") + '" style="margin-bottom:6px">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+    '<div><div class="sub">Индекс</div><input class="inp" id="pm-zip" value="' + esc(h.zip || "") + '"></div>' +
+    '<div><div class="sub">Год ввода</div><input class="inp" id="pm-yr" value="' + esc(h.year || "") + '"></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+    '<div><div class="sub">Материал стен</div><input class="inp" id="pm-mat" value="' + esc(h.material || "") + '"></div>' +
+    '<div><div class="sub">Площадь МКД (м²)</div><input class="inp" id="pm-area" value="' + esc(h.area || "") + '"></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">' +
+    '<div><div class="sub">Этажей</div><input class="inp" id="pm-fl" value="' + esc(h.floors || "") + '"></div>' +
+    '<div><div class="sub">Подъездов</div><input class="inp" id="pm-ent" value="' + esc(h.entrances || "") + '"></div></div>' +
+    '<div class="sub" style="margin-bottom:3px">Центральное отопление</div><select class="inp" id="pm-heat" style="margin-bottom:6px">' + connOpts(h.has_heat) + '</select>' +
+    '<div class="sub" style="margin-bottom:3px">Горячее водоснабжение</div><select class="inp" id="pm-hot" style="margin-bottom:6px">' + connOpts(h.has_hot) + '</select>' +
+    '<div class="sub" style="margin-bottom:3px">Холодное водоснабжение</div><select class="inp" id="pm-cold" style="margin-bottom:12px">' + connOpts(h.has_cold) + '</select>' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" onclick="savePassportModal(\'' + esc(h.id) + '\')">💾 Сохранить</button>' +
+    '<button type="button" class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+  box.style.display = "flex";
+};
+
+savePassportModal = async function(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  const upd = {
+    uk: document.getElementById("pm-uk").value.trim(),
+    uk_phone: document.getElementById("pm-ph").value.trim(),
+    zip: document.getElementById("pm-zip").value.trim(),
+    year: document.getElementById("pm-yr").value.trim(),
+    material: document.getElementById("pm-mat").value.trim(),
+    area: document.getElementById("pm-area").value.trim(),
+    floors: document.getElementById("pm-fl").value.trim(),
+    entrances: document.getElementById("pm-ent").value.trim(),
+    has_heat: document.getElementById("pm-heat").value,
+    has_hot: document.getElementById("pm-hot").value,
+    has_cold: document.getElementById("pm-cold").value
+  };
+  Object.assign(h, upd);
+  document.getElementById("tau-modal").style.display = "none";
+  await fbPatch("vl_houses/" + cleanKey(h.id), upd);
+  alert("Паспорт дома сохранён!");
+  render();
+};
+
+render();
 
 </script>
 </body>
