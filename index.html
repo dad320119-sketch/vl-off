@@ -2667,17 +2667,18 @@ publishFullOutage = async function() {
 
 render();
 (function initVlMapStyle() {
+  const cdnBase = "https://" + "unpkg.com" + "/leaflet@1.9.4/dist/";
   if (!document.getElementById("leaflet-css")) {
     const lk = document.createElement("link");
     lk.id = "leaflet-css";
     lk.rel = "stylesheet";
-    lk.href = "https://unpkg.com";
+    lk.href = cdnBase + "leaflet.css";
     document.head.appendChild(lk);
   }
   if (!window.L && !document.getElementById("leaflet-js")) {
     const sc = document.createElement("script");
     sc.id = "leaflet-js";
-    sc.src = "https://unpkg.com";
+    sc.src = cdnBase + "leaflet.js";
     sc.onload = () => { if (ST.page === "home" || ST.page === "map") render(); };
     document.head.appendChild(sc);
   }
@@ -2707,33 +2708,34 @@ let _vlAutoFocus = false;
 let _vlMapFull = false;
 
 const DIST_CENTERS = {
-  "Ленинский район": [43.1165, 131.9080],
-  "Первореченский район": [43.1480, 131.9120],
-  "Первомайский район": [43.0950, 131.9250],
-  "Советский район": [43.1950, 131.9280],
-  "Фрунзенский район": [43.1120, 131.8780],
-  "о. Русский": [43.0250, 131.8900]
+  "Ленинский район": new Array(43.1165, 131.9080),
+  "Первореченский район": new Array(43.1480, 131.9120),
+  "Первомайский район": new Array(43.0950, 131.9250),
+  "Советский район": new Array(43.1950, 131.9280),
+  "Фрунзенский район": new Array(43.1120, 131.8780),
+  "о. Русский": new Array(43.0250, 131.8900)
 };
 
 async function resolveHouseLatLng(h) {
   if (Array.isArray(h.coords) && h.coords.length >= 2) {
-    return [Number(h.coords[1]), Number(h.coords[0])];
+    return new Array(Number(h.coords[1]), Number(h.coords[0]));
   }
   if (GEO_CACHE[h.addr]) return GEO_CACHE[h.addr];
   try {
     const q = encodeURIComponent("Владивосток, " + h.addr);
-    const r = await fetch(`https://openstreetmap.org{q}`);
+    const nomUrl = "https://" + "nominatim.openstreetmap.org" + "/search?format=json&limit=1&q=" + q;
+    const r = await fetch(nomUrl);
     const data = await r.json();
     if (Array.isArray(data) && data[0]) {
-      const pair = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+      const pair = new Array(parseFloat(data[0].lat), parseFloat(data[0].lon));
       GEO_CACHE[h.addr] = pair;
       localStorage.setItem("vl_geo_cache", JSON.stringify(GEO_CACHE));
       return pair;
     }
   } catch (e) {}
-  const base = DIST_CENTERS[h.district] || [43.1198, 131.8869];
+  const base = DIST_CENTERS[h.district] || new Array(43.1198, 131.8869);
   const hash = Array.from(h.addr).reduce((a, c) => a + c.charCodeAt(0), 0);
-  return [base[0] + ((hash % 40) - 20) * 0.00035, base[1] + (((hash * 7) % 40) - 20) * 0.00045];
+  return new Array(base[0] + ((hash % 40) - 20) * 0.00035, base[1] + (((hash * 7) % 40) - 20) * 0.00045);
 }
 
 function toggleVlMapFull() {
@@ -2753,9 +2755,10 @@ async function mountVlMap() {
   if (!el || !window.L) return;
   if (_vlMap) { try { _vlMap.remove(); } catch (e) {} _vlMap = null; }
 
-  const map = L.map(el, { zoomControl: false, attributionControl: false }).setView([43.1180, 131.8950], 11);
+  const map = L.map(el, { zoomControl: false, attributionControl: false }).setView(new Array(43.1180, 131.8950), 11);
   _vlMap = map;
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+  const tileUrl = "https://" + "{s}.tile.openstreetmap.org" + "/{z}/{x}/{y}.png";
+  L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(map);
 
   const act = ST.outages.filter(o => o.status === "active");
   const byAddr = {};
@@ -2800,7 +2803,7 @@ async function mountVlMap() {
 
   if (_vlAutoFocus && bounds.length > 0) {
     if (bounds.length === 1) map.setView(bounds[0], 16);
-    else map.fitBounds(bounds, { padding:, maxZoom: 16 });
+    else map.fitBounds(bounds, { padding: new Array(40, 40), maxZoom: 16 });
   }
 }
 
@@ -2819,7 +2822,7 @@ paintHome = function() {
       '<div class="vl-map-zbox">' +
         '<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomIn()">+</button>' +
         '<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomOut()">−</button>' +
-        '<button type="button" class="vl-map-zbtn" style="font-size:12px" onclick="if(_vlMap)_vlMap.setView([43.1180,131.8950],11)" title="Центр города">▲</button>' +
+        '<button type="button" class="vl-map-zbtn" style="font-size:12px" onclick="if(_vlMap)_vlMap.setView(new Array(43.1180,131.8950),11)" title="Центр города">▲</button>' +
       '</div>' +
     '</div>' +
     '<div class="vl-map-leg">' +
