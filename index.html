@@ -3105,6 +3105,11 @@ syncCloud = async function(force) {
 };
 
 loadUksDirect();
+const _origPaintUkClean = paintUk;
+paintUk = function(ukKey) {
+  return _origPaintUkClean(ukKey).replace(/<div>\]<\/div>/g, "<div>—</div>");
+};
+render();
 
 </script>
 </body>
