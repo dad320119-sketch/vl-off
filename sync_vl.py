@@ -84,7 +84,6 @@ def parse_time_range(line):
     st_ms = parse_vl_ts(parts[0]) if len(parts) >= 1 else 0
     en_ms = parse_vl_ts(parts[1]) if len(parts) >= 2 else 0
     return st_ms, en_ms
-
 def build_my_orgs(cfg, past_out):
     orgs = {}
     for k in ("orgs", "ukList", "organizations", "companies", "customUks"):
@@ -143,6 +142,7 @@ def save_new_orgs_to_cfg(upsert_outages):
     if added:
         fb_req("PATCH", "vl_cfg", {"customUks": cur_uks})
         print(f"Saved new UKs to Firebase: {len(cur_uks)}")
+
 def main():
     cfg = fb_req("GET", "vl_cfg") or {}
     if not isinstance(cfg, dict):
@@ -185,9 +185,8 @@ def main():
         page.on("response", on_resp)
         page.goto(BASE_VL + "/off/", wait_until="networkidle", timeout=35000)
         page.wait_for_timeout(3500)
-        active_b_cnt = sum(1 for v in buildings.values() if isinstance(v, dict) and v.get("types"))
-        if cur_out and active_b_cnt < 5:
-            print(f"VL.RU отдал неполный пакет ({active_b_cnt} против {len(cur_out)} в базе) — пропускаем!")
+        if len(buildings) < 10:
+            print(f"VL.RU отдал пустой пакет ({len(buildings)} домов) — пропускаем!")
             browser.close()
             return
         cur_sig = json.dumps(sorted([
@@ -217,6 +216,7 @@ def main():
                 summary_info[rq] = {"org": org_cand, "st_ms": st_ms, "en_ms": en_ms}
 
         browser.close()
+
     if not buildings:
         print("VL.RU: buildings пуст")
         return
