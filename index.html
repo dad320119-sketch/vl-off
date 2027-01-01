@@ -2944,6 +2944,148 @@ savePassportModal = async function(hid) {
 };
 
 render();
+ST.uks = ST.uks || [];
+ST.ukTab = "info";
+
+const _origSyncCloudUk = syncCloud;
+syncCloud = async function(force) {
+  await _origSyncCloudUk(force);
+  try {
+    const r = await fetch(FB + "/vl_uks.json");
+    const d = await r.json();
+    if (d && typeof d === "object") ST.uks = Object.values(d).filter(x => x && typeof x === "object");
+  } catch (e) {}
+  if (ST.page === "uk") render();
+};
+
+function openUkCard(ukNameOrId) {
+  ST.ukTab = "info";
+  go("uk", ukNameOrId);
+}
+
+function focusHouseOnMap(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  go("home");
+  setTimeout(async () => {
+    const latlng = await resolveHouseLatLng(h);
+    if (_vlMap && latlng) {
+      _vlMap.setView(latlng, 17);
+      L.popup().setLatLng(latlng).setContent(`<b style="color:#181c24">${esc(h.addr)}</b>`).openOn(_vlMap);
+    }
+  }, 180);
+}
+
+function paintUk(ukKey) {
+  const ukObj = ST.uks.find(u => u.id === ukKey || u.name === ukKey) || { id: "", name: ukKey, director: "—", address: "—", hours: "—", contacts: "—" };
+  const ukHouses = ST.houses.filter(h => (ukObj.id && h.uk_id === ukObj.id) || (h.uk && h.uk.toLowerCase() === ukObj.name.toLowerCase()));
+  const isDev = ST.me && ST.me.login === "@Developer";
+
+  const L = ['<div class="card">'];
+  L.push('<div style="margin-bottom:10px"><span class="ulink" onclick="history.length>1?go(\'home\'):go(\'home\')">← на главную</span></div>');
+  L.push('<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px">');
+  L.push('<div style="font-size:20px;font-weight:800;line-height:1.25">' + esc(ukObj.name) + '</div>');
+  if (isDev) L.push('<button type="button" class="btn sm sec" onclick="openUkEditModal(\'' + esc(ukObj.name) + '\')">✏️ Изменить</button>');
+  L.push('</div>');
+
+  L.push('<div class="tabs" style="margin-bottom:14px">');
+  L.push('<button type="button" class="tab ' + (ST.ukTab === "info" ? "act" : "") + '" onclick="ST.ukTab=\'info\';render()">Сводка</button>');
+  L.push('<button type="button" class="tab ' + (ST.ukTab === "addrs" ? "act" : "") + '" onclick="ST.ukTab=\'addrs\';render()">Адреса (' + ukHouses.length + ')</button>');
+  L.push('</div>');
+
+  if (ST.ukTab === "info") {
+    const row = (lbl, valHtml) => '<div style="display:grid;grid-template-columns:125px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px"><span class="sub">' + lbl + '</span><div>' + valHtml + '</div></div>';
+    const fmtPhones = txt => esc(txt || "—").replace(/(\+7\s*\(\d{3}\)\s*[\d-]+|\d{3}-\d{2}-\d{2})/g, m => '<a href="tel:' + m.replace(/[^\d+]/g, "") + '" class="ulink">' + m + '</a>').replace(/\n/g, "<br>");
+
+    L.push(row("руководитель", esc(ukObj.director || "—")));
+    L.push(row("адрес", esc(ukObj.address || "—")));
+    L.push(row("время работы", esc(ukObj.hours || "—").replace(/\n/g, "<br>")));
+    L.push(row("контакты", fmtPhones(ukObj.contacts)));
+    L.push(row("обслуживает", '<span class="ulink" onclick="ST.ukTab=\'addrs\';render()">' + fmtHousesRu(ukHouses.length) + '</span>'));
+  } else {
+    L.push('<div style="font-size:17px;font-weight:800;margin-bottom:10px">Обслуживаемые адреса (' + ukHouses.length + ')</div>');
+    if (!ukHouses.length) {
+      L.push('<div class="sub">Дома этой УК в базе пока не привязаны</div>');
+    } else {
+      const fakeRows = ukHouses.map(h => ({ addr: h.addr, district: h.district || "Владивосток", status: "active" }));
+      L.push(renderGroupedAddresses(groupByDistrictAndStreet(fakeRows), true));
+    }
+  }
+
+  L.push('</div>');
+  return L.join("");
+}
+
+function openUkEditModal(ukName) {
+  const ukObj = ST.uks.find(u => u.name === ukName) || { id: "UK_" + cleanKey(ukName), name: ukName, director: "", address: "", hours: "", contacts: "" };
+  const box = getTauModal();
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:400px;width:100%">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Карточка УК</div>' +
+    '<div class="sub" style="margin-bottom:3px">Название УК</div><input class="inp" id="uk-ed-name" value="' + esc(ukObj.name) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Руководитель</div><input class="inp" id="uk-ed-dir" value="' + esc(ukObj.director === "—" ? "" : ukObj.director) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Адрес офиса</div><input class="inp" id="uk-ed-adr" value="' + esc(ukObj.address === "—" ? "" : ukObj.address) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Время работы</div><textarea class="inp" id="uk-ed-hrs" rows="3" style="margin-bottom:6px">' + esc(ukObj.hours === "—" ? "" : ukObj.hours) + '</textarea>' +
+    '<div class="sub" style="margin-bottom:3px">Контакты и телефоны</div><textarea class="inp" id="uk-ed-cnt" rows="3" style="margin-bottom:12px">' + esc(ukObj.contacts === "—" ? "" : ukObj.contacts) + '</textarea>' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" onclick="saveUkModal(\'' + esc(ukObj.id || "UK_" + cleanKey(ukName)) + '\')">💾 Сохранить</button>' +
+    '<button type="button" class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+  box.style.display = "flex";
+}
+
+async function saveUkModal(ukId) {
+  const upd = {
+    id: ukId,
+    name: document.getElementById("uk-ed-name").value.trim(),
+    director: document.getElementById("uk-ed-dir").value.trim() || "—",
+    address: document.getElementById("uk-ed-adr").value.trim() || "—",
+    hours: document.getElementById("uk-ed-hrs").value.trim() || "—",
+    contacts: document.getElementById("uk-ed-cnt").value.trim() || "—"
+  };
+  const idx = ST.uks.findIndex(u => u.id === ukId || u.name === upd.name);
+  if (idx >= 0) ST.uks[idx] = upd; else ST.uks.push(upd);
+  document.getElementById("tau-modal").style.display = "none";
+  await fbPut("vl_uks/" + cleanKey(ukId), upd);
+  ST.arg = upd.name;
+  render();
+}
+
+const _origRenderUkRoute = render;
+render = function() {
+  if (ST.page === "uk") {
+    const hu = document.getElementById("hdr-user");
+    if (hu) hu.textContent = ST.me ? ST.me.login : "Войти";
+    const app = document.getElementById("app");
+    if (app) app.innerHTML = paintUk(ST.arg);
+    return;
+  }
+  _origRenderUkRoute();
+};
+
+const _origPaintHouseUkLink = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseUkLink(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  html = html.replace(
+    'Подписчиков: <b>',
+    '<span class="ulink" onclick="focusHouseOnMap(\'' + esc(h.id) + '\')">📍 на карте</span> · Подписчиков: <b>'
+  );
+
+  if (h.uk && h.uk !== "—") {
+    const ukTarget = 'Управляющая организация: <b>' + esc(h.uk) + '</b>';
+    const ukLink = 'Управляющая организация: <span class="ulink" style="font-weight:700" onclick="openUkCard(\'' + esc(h.uk) + '\')">' + esc(h.uk) + '</span>';
+    html = html.replace(ukTarget, ukLink);
+  }
+
+  if (h.rooms_area) {
+    const areaLine = 'Общая площадь МКД: <b>' + esc(h.area || "—") + ' м²</b></div>';
+    html = html.replace(areaLine, areaLine + '<div class="sub" style="margin-top:4px">Площадь помещений МКД: <b>' + esc(h.rooms_area) + ' м²</b></div>');
+  }
+  return html;
+};
+
+syncCloud(true);
+render();
 
 </script>
 </body>
