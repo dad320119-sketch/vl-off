@@ -2568,6 +2568,104 @@ paintHouse = function(hid) {
 };
 
 render();
+fmtRemainRu = function(endIso) {
+  const diffMin = Math.floor((new Date(endIso).getTime() - Date.now()) / 60000);
+  if (diffMin <= 0) return "";
+  if (diffMin < 60) {
+    const m10 = diffMin % 10, m100 = diffMin % 100;
+    const w = (m10 === 1 && m100 !== 11) ? "минуту" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "минуты" : "минут";
+    return "актуально ещё " + diffMin + " " + w;
+  }
+  const hrs = Math.round(diffMin / 60);
+  if (hrs >= 48) {
+    const days = Math.ceil(hrs / 24);
+    const d10 = days % 10, d100 = days % 100;
+    const dw = (d10 === 1 && d100 !== 11) ? "дня" : "дней";
+    return "актуально ещё менее " + days + " " + dw;
+  }
+  const m10 = hrs % 10, m100 = hrs % 100;
+  const w = (m10 === 1 && m100 !== 11) ? "час" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "часа" : "часов";
+  return "актуально ещё " + hrs + " " + w;
+};
+
+const _origOrgContactsUk = getOrgContactsHtml;
+getOrgContactsHtml = function(org) {
+  const o = String(org || "").trim();
+  const low = o.toLowerCase();
+  if (low.includes("многофункциональный дом владивостока")) {
+    return '<div style="margin-top:8px;font-size:13px;line-height:1.55">' +
+      '<div style="margin-bottom:4px;color:var(--accent)">' + esc(o) + '</div>' +
+      '<div>Приемная: <a href="tel:+74232266571" class="ulink">226-65-71</a></div>' +
+      '<div>Санитарное обслуживание диспетчер: <a href="tel:+74232397770" class="ulink">239-77-70</a></div>' +
+      '<div style="margin-bottom:8px">Лифтовая служба "Сервис Групп": <a href="tel:+74232417113" class="ulink">241-71-13</a>; <a href="tel:+74232912799" class="ulink">291-27-99</a></div>' +
+      '<div style="margin-bottom:2px">Аварийно-диспетчерская служба:</div>' +
+      '<div>с 08:00 - 17:00 - <a href="tel:+74232397771" class="ulink">239-77-71</a>; <a href="tel:+74232397773" class="ulink">239-77-73</a>, <a href="tel:+74232397775" class="ulink">239-77-75</a></div>' +
+      '<div>с 17:00 - 08:00 - <a href="tel:+74232397774" class="ulink">239-77-74</a></div>' +
+      '<div style="margin-top:12px"><span class="sub" style="display:block;font-size:11px">источник данных</span><b>Аварийная служба ООО "ВостокРемГрупп"</b></div></div>';
+  }
+  let res = _origOrgContactsUk(org);
+  res = res.replace(/<div style="margin-top:4px"><a href="tel:8 \(423\) 222-23-33"[\s\S]*?<\/div>/, "");
+  return res;
+};
+
+const _origPaintReqDays = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqDays(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const f = list[0];
+  const isUnk = f.unknown_end || !f.end_at || f.end_at === "1970-01-01T00:00:00.000Z" || Number(f.end_at) === 0;
+  if (!isUnk && (new Date(f.end_at) - new Date(f.started_at)) > 24 * 3600000) {
+    html = html.replace('<b>' + fmtShortRu(f.started_at) + ' — ' + fmtShortRu(f.end_at) + '</b>', '<b>с ' + fmtShortRu(f.started_at) + ' по ' + fmtShortRu(f.end_at) + '</b>');
+  }
+  return html;
+};
+
+render();
+const _origPaintReqSrc = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqSrc(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const f = list[0];
+  const h = ST.houses.find(x => x.addr === f.addr);
+  const orgLow = String(f.org || "").toLowerCase();
+
+  if (f.source && f.source !== f.org) {
+    html = html.replace(/<span class="sub" style="display:block;font-size:11px">источник данных<\/span><b>[^<]*<\/b>/, '<span class="sub" style="display:block;font-size:11px">источник данных</span><b>' + esc(f.source) + '</b>');
+  } else if (orgLow.includes("аварийная служба") && h && h.uk && h.uk !== "УК г. Владивостока" && h.uk !== f.org) {
+    const ukHeader = '<div style="margin-top:8px;font-size:13px"><div style="color:var(--accent);font-weight:600">' + esc(h.uk) + '</div>' +
+      (h.uk_phone && h.uk_phone !== "8 (423) 222-23-33" ? '<div><a href="tel:' + esc(h.uk_phone) + '" class="ulink">' + esc(h.uk_phone) + '</a></div>' : '') + '</div>';
+    html = html.replace('<div style="margin-top:12px;font-size:13px"><span class="sub" style="display:block;font-size:11px">источник данных</span>', ukHeader + '<div style="margin-top:12px;font-size:13px"><span class="sub" style="display:block;font-size:11px">источник данных</span>');
+  }
+  return html;
+};
+
+const _origProfSrcField = paintProfile;
+paintProfile = function() {
+  let html = _origProfSrcField();
+  html = html.replace('<input class="inp" id="dev-rsn" placeholder="Причина..." style="margin-bottom:8px">',
+    '<input class="inp" id="dev-src" placeholder="Источник данных (необязательно, например: Аварийная служба...)" style="margin-bottom:8px"><input class="inp" id="dev-rsn" placeholder="Причина..." style="margin-bottom:8px">');
+  return html;
+};
+
+const _origPubSrc = publishFullOutage;
+publishFullOutage = async function() {
+  const srcVal = (document.getElementById("dev-src")?.value || "").trim();
+  if (srcVal) {
+    const origPatch = fbPatch;
+    fbPatch = async function(path, obj) {
+      if (path === "vl_outages") {
+        Object.values(obj).forEach(item => { if (item && typeof item === "object") item.source = srcVal; });
+      }
+      fbPatch = origPatch;
+      return origPatch(path, obj);
+    };
+  }
+  return _origPubSrc();
+};
+
+render();
 
 </script>
 </body>
