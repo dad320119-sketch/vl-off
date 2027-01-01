@@ -395,6 +395,25 @@ def sync_house_passports(limit=25):
     if updated:
         fb_upsert("vl_houses", updated)
         print(f"Passports synced: {len(updated)} houses.")
+_orig_fb_upsert_nocl = fb_upsert
+def fb_upsert(table, rows):
+    if table == "vl_outages" and rows:
+        real_only = []
+        for r in rows:
+            oid = str(r.get("id") or "")
+            if oid.startswith("O_REAL_"):
+                rsn = str(r.get("reason") or "")
+                is_tmpl = rsn in (
+                    "Аварийное отключение электроснабжения",
+                    "Аварийно-восстановительные работы на сетях ХВС",
+                    "Ремонтные работы на теплотрассе ГВС",
+                    "Ремонтно-восстановительные работы на теплосетях"
+                )
+                if is_tmpl and int(r.get("end_at") or 0) == 0 and str(r.get("org") or "—") == "—":
+                    continue
+            real_only.append(r)
+        rows = real_only
+    _orig_fb_upsert_nocl(table, rows)
 
 if __name__ == "__main__":
     main()
