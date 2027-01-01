@@ -301,5 +301,46 @@ def main():
 
     print(f"Sync done in 1 batch: {len(upsert_outages)} active outages, {len(summary_info)} summary cards.")
 
+_orig_fb_upsert_src = fb_upsert
+def fb_upsert(table, rows):
+    if table == "vl_outages" and rows:
+        req_ids = sorted({re.sub(r"\D", "", str(r.get("req_num") or "")) for r in rows if r.get("req_num")})
+        req_details = {}
+        if req_ids:
+            try:
+                with sync_playwright() as p:
+                    br = p.chromium.launch(headless=True)
+                    pg = br.new_page()
+                    for rq in req_ids[:15]:
+                        try:
+                            pg.goto(f"{BASE_VL}/off/blackout/{rq}", wait_until="domcontentloaded", timeout=15000)
+                            pg.wait_for_timeout(800)
+                            lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+                            src_val, uk_val = "", ""
+                            for idx, ln in enumerate(lns):
+                                if ln.lower() == "источник данных" and idx + 1 < len(lns):
+                                    src_val = lns[idx + 1]
+                                if "требуется обращение" in ln.lower() and idx + 1 < len(lns):
+                                    uk_val = lns[idx + 1]
+                            req_details[rq] = {"source": src_val, "uk": uk_val}
+                        except Exception:
+                            pass
+                    br.close()
+            except Exception as e:
+                print("Detail parse err:", e)
+        extra_orgs = []
+        for r in rows:
+            rq = re.sub(r"\D", "", str(r.get("req_num") or ""))
+            det = req_details.get(rq) or {}
+            if det.get("uk"):
+                r["org"] = det["uk"]
+                extra_orgs.append({"org": det["uk"]})
+            if det.get("source"):
+                r["source"] = det["source"]
+                extra_orgs.append({"org": det["source"]})
+        if extra_orgs:
+            save_new_orgs_to_cfg(extra_orgs)
+    _orig_fb_upsert_src(table, rows)
+
 if __name__ == "__main__":
     main()
