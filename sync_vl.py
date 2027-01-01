@@ -415,6 +415,84 @@ def fb_upsert(table, rows):
         rows = real_only
     _orig_fb_upsert_nocl(table, rows)
 
+import random
+
+def sync_house_passports(total_limit=25):
+    hs_all = fb_get_list("vl_houses")
+    act_addrs = {str(o.get("addr") or "").strip().lower() for o in fb_get_list("vl_outages") if o.get("status") in ("active", "planned")}
+    need_sync = [h for h in hs_all if not h.get("info_loaded") or not h.get("has_cold")]
+    if not need_sync:
+        return
+
+    with_out = [h for h in need_sync if str(h.get("addr") or "").strip().lower() in act_addrs]
+    without_out = [h for h in need_sync if str(h.get("addr") or "").strip().lower() not in act_addrs]
+    random.shuffle(with_out)
+    random.shuffle(without_out)
+
+    act_quota = random.randint(5, 10)
+    picked = with_out[:act_quota]
+    rem_slots = max(0, total_limit - len(picked))
+    picked.extend(without_out[:rem_slots])
+    if not picked:
+        return
+
+    updated = []
+    with sync_playwright() as p:
+        br = p.chromium.launch(headless=True)
+        pg = br.new_page()
+        for h in picked:
+            try:
+                hid = str(h.get("id") or "")
+                m = re.search(r"HC_REAL_(\d+)", hid)
+                b_id = m.group(1) if m else ""
+                if not b_id:
+                    q = urllib.parse.quote(str(h.get("addr") or ""))
+                    res_json = pg.evaluate(f"async () => {{ const r = await fetch('{BASE_VL}/off/search-buildings?query={q}'); return r.ok ? await r.json() : null; }}")
+                    if isinstance(res_json, list) and res_json:
+                        b_id = str(res_json[0].get("id") or "")
+                    elif isinstance(res_json, dict) and res_json.get("buildings"):
+                        first_b = next(iter(res_json["buildings"].values()), {})
+                        b_id = str(first_b.get("id") or "")
+                if not b_id:
+                    continue
+
+                pg.goto(f"{BASE_VL}/off/b/info/{b_id}", wait_until="domcontentloaded", timeout=15000)
+                pg.wait_for_timeout(700)
+                lns = pg.evaluate("() => (document.body.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)")
+                patch = {"info_loaded": True}
+                for i, ln in enumerate(lns):
+                    nxt = lns[i + 1] if i + 1 < len(lns) else ""
+                    low = ln.lower()
+                    if low == "почтовый индекс" and nxt.isdigit() and not h.get("zip"):
+                        patch["zip"] = nxt
+                    elif low == "ввод в эксплуатацию" and re.match(r"^\d{4}$", nxt) and not h.get("year"):
+                        patch["year"] = nxt
+                    elif low == "материал стен" and nxt and not h.get("material"):
+                        patch["material"] = nxt
+                    elif low == "количество этажей" and nxt.isdigit() and not h.get("floors"):
+                        patch["floors"] = nxt
+                    elif low == "количество подъездов" and nxt.isdigit() and not h.get("entrances"):
+                        patch["entrances"] = nxt
+                    elif low.startswith("общая площадь мкд") and nxt and not h.get("area"):
+                        patch["area"] = nxt
+                    elif low == "управляющая компания" and nxt and (not h.get("uk") or h.get("uk") in ("—", "УК г. Владивостока")):
+                        patch["uk"] = nxt
+                    elif low == "центральное отопление" and nxt:
+                        patch["has_heat"] = nxt
+                    elif low == "горячее водоснабжение" and nxt:
+                        patch["has_hot"] = nxt
+                    elif low == "холодное водоснабжение" and nxt:
+                        patch["has_cold"] = nxt
+                h.update(patch)
+                updated.append(h)
+            except Exception:
+                pass
+        br.close()
+
+    if updated:
+        fb_upsert("vl_houses", updated)
+        print(f"Passports synced: {len(updated)} houses (with outages + random).")
+
 if __name__ == "__main__":
     main()
     sync_house_passports(25)
