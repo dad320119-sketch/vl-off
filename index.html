@@ -2551,6 +2551,23 @@ devChangeDistrict = async function() {
 };
 
 render();
+const _origPaintHouseWrap = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseWrap(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+  ST.outages.filter(o => o.addr === h.addr && o.status === "active").forEach(cur => {
+    const rsnTxt = String(cur.reason || "—").trim() || "—";
+    const endTxt = (cur.unknown_end || !cur.end_at || cur.end_at === "1970-01-01T00:00:00.000Z" || Number(cur.end_at) === 0) ? "время окончания неизвестно" : ("до " + fmtTime(cur.end_at));
+    const oldPart = 'Отключено · <span class="ulink" onclick="go(\'req\',\'' + esc(cur.req_num) + '\')">Заявка ' + esc(cur.req_num) + '</span> · <span style="color:var(--sub)">' + esc(rsnTxt) + '</span> (' + endTxt + ')';
+    const newPart = '<div>Отключено · <span class="ulink" onclick="go(\'req\',\'' + esc(cur.req_num) + '\')">Заявка ' + esc(cur.req_num) + '</span> · <span style="white-space:nowrap">' + endTxt + '</span></div>' +
+      '<div style="color:var(--sub);margin-top:3px;line-height:1.35">' + esc(rsnTxt) + '</div>';
+    html = html.replace(oldPart, newPart);
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
