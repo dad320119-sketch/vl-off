@@ -3923,6 +3923,230 @@ document.addEventListener("click", function(e) {
     '<div><b style="color:#f97316">•</b> ЦО: <b>' + cnt.heat + '</b></div>';
   col.appendChild(tip);
 });
+function focusReqOnMap(reqNum) {
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return;
+  go("map");
+  setTimeout(async () => {
+    const pts = [];
+    for (const o of list.slice(0, 30)) {
+      const h = ST.houses.find(x => x.addr === o.addr) || { addr: o.addr, district: o.district || "Ленинский район" };
+      const ll = await resolveHouseLatLng(h);
+      if (ll) pts.push(ll);
+    }
+    if (_vlMap && pts.length) {
+      if (pts.length === 1) _vlMap.setView(pts[0], 17);
+      else _vlMap.fitBounds(pts, { padding: new Array(40, 40), maxZoom: 16 });
+    }
+  }, 240);
+}
+
+const _origPaintReqUkLink = paintReq;
+paintReq = function(reqNum) {
+  let html = _origPaintReqUkLink(reqNum);
+  const list = ST.outages.filter(o => o.req_num === reqNum);
+  if (!list.length) return html;
+  const first = list[0];
+  const orgName = String(first.org || "").trim();
+
+  if (orgName && orgName !== "—" && orgName !== "-") {
+    const ukObj = (ST.uks || []).find(u => u.name.toLowerCase() === orgName.toLowerCase()) ||
+      (orgName.toLowerCase().includes("ук") || orgName.toLowerCase().includes("управляющ") || orgName.toLowerCase().includes("тсж") ? { name: orgName } : null);
+
+    if (ukObj) {
+      const linkHtml = '<span class="ulink" style="font-weight:700" onclick="openUkCard(\'' + esc(ukObj.name) + '\')">' + esc(orgName) + '</span>';
+      html = html.replace('<b>' + esc(orgName) + '</b>', linkHtml);
+      html = html.replace('<div style="margin-bottom:4px">' + esc(orgName) + '</div>', '<div style="margin-bottom:4px">' + linkHtml + '</div>');
+
+      if (ukObj.contacts && ukObj.contacts !== "—" && !html.includes(ukObj.contacts.slice(0, 14))) {
+        const fmtPhones = esc(ukObj.contacts).replace(/(\+7\s*\(\d{3}\)\s*[\d-]+|\d{3}-\d{2}-\d{2})/g, m => '<a href="tel:' + m.replace(/[^\d+]/g, "") + '" class="ulink">' + m + '</a>').replace(/\n/g, "<br>");
+        html = html.replace(linkHtml, linkHtml + '<div style="margin-top:4px;font-size:13px;line-height:1.5">' + fmtPhones + '</div>');
+      }
+    }
+  }
+
+  html = html.replace(
+    'Адреса (' + list.length + ')</div>',
+    'Адреса (' + list.length + ') <span class="ulink" style="font-size:13px;font-weight:600;margin-left:10px" onclick="focusReqOnMap(\'' + esc(reqNum) + '\')">📍 на карте</span></div>'
+  );
+  return html;
+};
+
+render();
+ST.topTab = ST.topTab || "houses";
+
+function filterDevSelect(selId, q) {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const term = String(q || "").trim().toLowerCase();
+  const list = term ? ST.houses.filter(h => h.addr.toLowerCase().includes(term)) : ST.houses;
+  const curVal = sel.value;
+  sel.innerHTML = '<option value="">— Выберите дом (' + list.length + ') —</option>' +
+    list.map(h => '<option value="' + esc(h.addr) + '"' + (h.addr === curVal ? ' selected' : '') + '>' + esc(h.addr) + '</option>').join("");
+}
+
+function buildTop10CardHtml() {
+  const cutoff = Date.now() - 30 * 86400000;
+  const recent = ST.outages.filter(o => {
+    const ts = new Date(o.started_at || 0).getTime();
+    return ts >= cutoff || o.status === "active";
+  });
+
+  const hMap = new Map();
+  const ukMap = new Map();
+
+  recent.forEach(o => {
+    const addr = String(o.addr || "").trim();
+    if (addr) {
+      const hObj = ST.houses.find(x => x.addr === addr);
+      if (!hMap.has(addr)) hMap.set(addr, { id: hObj ? hObj.id : "", addr, dist: (hObj && hObj.district) || o.district || "", cnt: 0 });
+      hMap.get(addr).cnt++;
+
+      const ukName = (hObj && hObj.uk && hObj.uk !== "—" && hObj.uk !== "УК г. Владивостока") ? hObj.uk : (getOrgGroupLabel(o.org) === "Управляющие организации" ? o.org : "");
+      if (ukName && ukName !== "—" && ukName !== "-") {
+        if (!ukMap.has(ukName)) ukMap.set(ukName, { name: ukName, cnt: 0, addrs: new Set() });
+        ukMap.get(ukName).cnt++;
+        ukMap.get(ukName).addrs.add(addr);
+      }
+    }
+  });
+
+  const topHouses = Array.from(hMap.values()).sort((a, b) => b.cnt - a.cnt).slice(0, 10);
+  const topUks = Array.from(ukMap.values()).sort((a, b) => b.cnt - a.cnt).slice(0, 10);
+
+  const L = ['<div class="card"><div class="ctitle"><span>🏆 Топ-10 по отключениям (30 дн.)</span><div class="tabs" style="margin:0">'];
+  L.push('<button type="button" class="tab ' + (ST.topTab === "houses" ? "act" : "") + '" onclick="ST.topTab=\'houses\';render()">Дома</button>');
+  L.push('<button type="button" class="tab ' + (ST.topTab === "uks" ? "act" : "") + '" onclick="ST.topTab=\'uks\';render()">УК</button></div></div>');
+
+  if (ST.topTab === "houses") {
+    if (!topHouses.length) L.push('<div class="sub">Данных пока недостаточно</div>');
+    topHouses.forEach((item, idx) => {
+      const link = item.id ? '<span class="ulink" onclick="go(\'house\',\'' + esc(item.id) + '\')">' + esc(item.addr) + '</span>' : '<b>' + esc(item.addr) + '</b>';
+      L.push('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px">' +
+        '<div><span class="sub" style="margin-right:6px">' + (idx + 1) + '.</span>' + link + '<div class="sub" style="margin-left:18px">' + esc(item.dist) + '</div></div>' +
+        '<span class="pill ' + (item.cnt >= 5 ? "bad" : "warn") + '">' + item.cnt + ' откл.</span></div>');
+    });
+  } else {
+    if (!topUks.length) L.push('<div class="sub">Данных по УК пока недостаточно</div>');
+    topUks.forEach((item, idx) => {
+      L.push('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px">' +
+        '<div><span class="sub" style="margin-right:6px">' + (idx + 1) + '.</span><span class="ulink" onclick="openUkCard(\'' + esc(item.name) + '\')">' + esc(item.name) + '</span>' +
+        '<div class="sub" style="margin-left:18px">Затронуто домов: ' + item.addrs.size + '</div></div>' +
+        '<span class="pill ' + (item.cnt >= 10 ? "bad" : "warn") + '">' + item.cnt + ' откл.</span></div>');
+    });
+  }
+  L.push('</div>');
+  return L.join("");
+}
+
+const _origPaintOverviewWithTop10 = paintOverviewTable;
+paintOverviewTable = function() {
+  return _origPaintOverviewWithTop10() + buildTop10CardHtml();
+};
+
+const _origPaintProfileLiveSearch = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileLiveSearch();
+  if (ST.me && ST.me.login === "@Developer") {
+    html = html.replace(
+      '<select class="inp" id="dev-hsel"',
+      '<input class="inp" placeholder="🔍 Быстрый фильтр списка домов по улице..." oninput="filterDevSelect(\'dev-hsel\',this.value)" style="margin-bottom:6px;border-style:dashed"><select class="inp" id="dev-hsel"'
+    );
+    html = html.replace(
+      '<select class="inp" id="mng-hsel"',
+      '<input class="inp" placeholder="🔍 Быстрый фильтр списка домов по улице..." oninput="filterDevSelect(\'mng-hsel\',this.value)" style="margin-bottom:6px;border-style:dashed"><select class="inp" id="mng-hsel"'
+    );
+  }
+  return html;
+};
+
+render();
+cleanExpiredNews = function() {
+  const maxAge = 3 * 24 * 3600000;
+  const now = Date.now();
+  const delPatch = {};
+  ST.news = ST.news.filter(n => {
+    if (n.pinned) return true;
+    const ts = new Date(n.created_at || 0).getTime();
+    if (ts > 0 && (now - ts) > maxAge) {
+      delPatch[cleanKey(n.id)] = null;
+      return false;
+    }
+    return true;
+  });
+  ST.news.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (new Date(b.created_at || 0) - new Date(a.created_at || 0)));
+  if (Object.keys(delPatch).length) fbPatch("vl_news", delPatch);
+};
+
+async function togglePinNews(nid) {
+  const n = ST.news.find(x => x.id === nid);
+  if (!n) return;
+  n.pinned = !n.pinned;
+  await fbPatch("vl_news/" + cleanKey(nid), { pinned: n.pinned });
+  cleanExpiredNews();
+  render();
+}
+
+const _origPubNewsPin = publishNews;
+publishNews = async function() {
+  const title = (document.getElementById("nw-title")?.value || "").trim();
+  const text = (document.getElementById("nw-text")?.value || "").trim();
+  const isPinned = !!document.getElementById("nw-pin")?.checked;
+  if (!title || !text) return alert("Заполните заголовок и текст новости");
+  const nid = "N_MAN_" + Date.now();
+  const post = { id: nid, title, text, author: "@Developer", pinned: isPinned, created_at: new Date().toISOString() };
+  if (ST.newsImg) post.img = ST.newsImg;
+  ST.newsImg = "";
+  await fbPut("vl_news/" + nid, post);
+  await syncCloud(true);
+};
+
+paintNews = function() {
+  cleanExpiredNews();
+  const isDev = ST.me && ST.me.login === "@Developer";
+  const L = ['<div class="card"><div class="ctitle"><span>📰 Новости и сводки города</span></div>'];
+  if (!ST.news.length) L.push('<div class="sub">Новостей пока нет</div>');
+  ST.news.forEach(n => {
+    const pinBadge = n.pinned ? '<span class="pill warn" style="margin-right:6px">📌 Важно</span>' : '';
+    L.push('<div class="row-item" style="cursor:default;' + (n.pinned ? 'border-left:3px solid var(--warn);padding-left:10px' : '') + '"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">');
+    L.push('<div style="font-weight:800;font-size:15px">' + pinBadge + esc(n.title) + '</div>');
+    if (isDev) {
+      L.push('<div style="display:flex;gap:4px;flex-shrink:0">' +
+        '<button type="button" class="btn sm ' + (n.pinned ? 'warn' : 'sec') + '" onclick="togglePinNews(\'' + esc(n.id) + '\')" title="' + (n.pinned ? 'Открепить' : 'Закрепить') + '">' + (n.pinned ? '📌 Открепить' : '📌') + '</button>' +
+        '<button type="button" class="btn sm bad" onclick="deleteNewsItem(\'' + esc(n.id) + '\')">🗑️</button></div>');
+    }
+    L.push('</div><div style="margin-top:4px">' + esc(n.text) + '</div>');
+    if (n.img) L.push('<img class="news-img" src="' + esc(n.img) + '">');
+    L.push('<div class="sub" style="margin-top:5px;font-size:11px">' + fmtTime(n.created_at) + ' · ' + esc(n.author || "Редакция") + '</div></div>');
+  });
+  L.push('</div>');
+  return L.join("");
+};
+
+const _origPaintHomePinBadge = paintHome;
+paintHome = function() {
+  cleanExpiredNews();
+  let html = _origPaintHomePinBadge();
+  ST.news.filter(n => n.pinned).slice(0, 3).forEach(n => {
+    const tEsc = esc(n.title);
+    html = html.replace('<div style="font-weight:700">' + tEsc + '</div>', '<div style="font-weight:700"><span class="pill warn" style="margin-right:6px">📌 Важно</span>' + tEsc + '</div>');
+  });
+  return html;
+};
+
+const _origPaintProfilePinChk = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfilePinChk();
+  if (ST.me && ST.me.login === "@Developer") {
+    html = html.replace(
+      '<button type="button" class="btn ok" style="width:100%" onclick="publishNews()">',
+      '<label class="sub" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="nw-pin"> 📌 Закрепить новость наверху (не удалять через 3 дня)</label><button type="button" class="btn ok" style="width:100%" onclick="publishNews()">'
+    );
+  }
+  return html;
+};
+
+render();
 
 </script>
 </body>
