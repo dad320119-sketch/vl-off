@@ -452,6 +452,40 @@ def sync_house_passports(total_limit=25):
         fb_upsert("vl_uks", updated_uks)
     print(f"Passports synced: {len(updated_hs)} houses, {len(updated_uks)} UKs.")
 
+_orig_sync_pass = sync_house_passports
+def sync_house_passports(total_limit=25):
+    hs_all = fb_get_list("vl_houses")
+    for h in hs_all:
+        if str(h.get("id") or "").startswith("H_MAN_") and not h.get("area"):
+            h["info_loaded"] = False
+    with sync_playwright() as p:
+        br = p.chromium.launch(headless=True)
+        pg = br.new_page()
+        man_hs = [h for h in hs_all if str(h.get("id") or "").startswith("H_MAN_") and not h.get("area")]
+        upd = []
+        for h in man_hs[:10]:
+            try:
+                clean_addr = re.sub(r"\b(?:ул|пр-кт|пер|б-р|ш|наб|пл)\.\s*", "", str(h.get("addr") or ""), flags=re.I).strip()
+                pg.goto(BASE_VL + "/off/", wait_until="domcontentloaded", timeout=25000)
+                pg.wait_for_timeout(600)
+                inp = pg.locator("input[type='text'], input[placeholder*='улиц'], input[placeholder*='адрес'], input").first
+                if inp.count():
+                    inp.fill(clean_addr)
+                    inp.press("Enter")
+                    pg.wait_for_timeout(1500)
+                    href = pg.evaluate("() => { const a = document.querySelector('a[href*=\"/off/b/info/\"]'); return a ? a.getAttribute('href') : ''; }")
+                    m_bid = re.search(r"/off/b/info/(\d+)", href or "")
+                    if m_bid:
+                        h["id"] = f"HC_REAL_{m_bid.group(1)}"
+                        h["info_loaded"] = False
+                        upd.append(h)
+            except Exception:
+                pass
+        br.close()
+        if upd:
+            fb_upsert("vl_houses", upd)
+    _orig_sync_pass(total_limit)
+
 if __name__ == "__main__":
     main()
     sync_house_passports(25)
