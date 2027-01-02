@@ -4434,6 +4434,56 @@ checkMyHousesAlert = function() {
     '<button type="button" class="ibtn" style="padding:3px 8px" onclick="document.getElementById(\'tau-my-alert\').remove()">✕</button></div>' +
     rowsHtml;
 };
+const _origPaintHomeMyPlanned = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeMyPlanned();
+  const myH = ST.houses.find(h => h.id === ST.myHouseId);
+  if (myH) {
+    const act = ST.outages.filter(o => o.addr === myH.addr && o.status === "active");
+    const plan = ST.outages.filter(o => o.addr === myH.addr && o.status === "planned");
+
+    if (plan.length > 0) {
+      const borderCol = act.length ? "var(--warn)" : "var(--plan)";
+      const pillCls = act.length ? "warn" : "plan";
+      const pillTxt = act.length ? ("Отключено: " + act.length + " · План: " + plan.length) : ("🗓️ Плановые: " + plan.length);
+
+      const lines = [];
+      if (act.length) {
+        lines.push(act.map(o => {
+          const endTxt = (o.unknown_end || !o.end_at || o.end_at === "1970-01-01T00:00:00.000Z" || Number(o.end_at) === 0) ? "время окончания неизвестно" : ("до " + fmtTime(o.end_at));
+          return (RES[o.kind]?.ico || "") + " " + (RES[o.kind]?.name || o.kind) + ": " + endTxt;
+        }).join(" · "));
+      }
+      const planStr = plan.map(o => {
+        const endTxt = (o.unknown_end || !o.end_at || o.end_at === "1970-01-01T00:00:00.000Z" || Number(o.end_at) === 0) ? "" : (" — " + fmtTime(o.end_at));
+        return (RES[o.kind]?.ico || "🗓️") + " " + (RES[o.kind]?.name || o.kind) + ": с " + fmtTime(o.started_at) + endTxt;
+      }).join(" · ");
+      lines.push('<span style="color:var(--plan);font-weight:600">🗓️ Планируется:</span> ' + planStr);
+
+      const newMyCard = '<div class="card" style="border-left:4px solid ' + borderCol + '">' +
+        '<div class="ctitle"><span class="ulink" onclick="go(\'house\',\'' + esc(myH.id) + '\')">🏠 Мой дом: ' + esc(myH.addr) + '</span>' +
+        '<span class="pill ' + pillCls + '">' + pillTxt + '</span></div>' +
+        '<div class="sub">' + lines.join("<br>") + '</div></div>';
+
+      html = html.replace(/<div class="card" style="border-left:4px solid var\(--(?:warn|ok)\)">[\s\S]*?<\/div><\/div>/, newMyCard);
+    }
+  }
+
+  const extraSubs = (ST.subHouses || []).filter(id => id !== ST.myHouseId).map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+  extraSubs.forEach(sh => {
+    const sAct = ST.outages.filter(o => o.addr === sh.addr && o.status === "active");
+    const sPlan = ST.outages.filter(o => o.addr === sh.addr && o.status === "planned");
+    if (!sAct.length && sPlan.length) {
+      const target = 'onclick="go(\'house\',\'' + esc(sh.id) + '\')"><span class="ulink">' + esc(sh.addr) + '</span><span class="pill ok">ОК</span>';
+      const repl = 'onclick="go(\'house\',\'' + esc(sh.id) + '\')"><span class="ulink">' + esc(sh.addr) + '</span><span class="pill plan">План: ' + sPlan.length + '</span>';
+      html = html.replace(target, repl);
+    }
+  });
+
+  return html;
+};
+
+render();
 
 </script>
 </body>
