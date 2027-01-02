@@ -3371,6 +3371,73 @@ new MutationObserver(() => {
     if (keepY > 0) window.scrollTo(0, keepY);
   };
 })();
+let _vlMarkersLayer = null;
+let _vlLastMapSig = "";
+
+const _origMountVlMap = mountVlMap;
+mountVlMap = async function() {
+  const el = document.getElementById("vl-map-box");
+  if (!el || !window.L) return;
+
+  const act = ST.outages.filter(o => o.status === "active");
+  const sig = act.map(o => o.id + ":" + o.kind).sort().join("|");
+
+  if (_vlMap && el._leaflet_id) {
+    if (sig === _vlLastMapSig) return;
+  } else {
+    if (_vlMap) { try { _vlMap.remove(); } catch (e) {} _vlMap = null; }
+    _vlMap = L.map(el, { zoomControl: false, attributionControl: false }).setView(new Array(43.1180, 131.8950), 11);
+    const tileUrl = "https://" + "{s}.tile.openstreetmap.org" + "/{z}/{x}/{y}.png";
+    L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(_vlMap);
+    _vlMarkersLayer = L.layerGroup().addTo(_vlMap);
+  }
+
+  _vlLastMapSig = sig;
+  if (!_vlMarkersLayer) _vlMarkersLayer = L.layerGroup().addTo(_vlMap);
+  _vlMarkersLayer.clearLayers();
+
+  const byAddr = {};
+  act.forEach(o => { if (!byAddr[o.addr]) byAddr[o.addr] = []; byAddr[o.addr].push(o); });
+  const cfgMap = { cold: { col: "#2b90d9", ico: "💧" }, hot: { col: "#f26430", ico: "🔥" }, el: { col: "#8b6ce8", ico: "⚡" }, heat: { col: "#f59e0b", ico: "🌡️" } };
+  const bounds = [];
+
+  for (const [addr, list] of Object.entries(byAddr)) {
+    const h = ST.houses.find(x => x.addr === addr) || { id: "", addr, district: list[0].district || "Ленинский район" };
+    const latlng = await resolveHouseLatLng(h);
+    if (!latlng) continue;
+    bounds.push(latlng);
+
+    const k = normKind(list[0].kind);
+    const mainCol = (cfgMap[k] || { col: "#2b90d9" }).col;
+    const marker = L.circleMarker(latlng, { radius: 8, fillColor: mainCol, color: "#ffffff", weight: 2, opacity: 1, fillOpacity: 0.9 }).addTo(_vlMarkersLayer);
+    const addrLink = h.id ? `<a href="javascript:void(0)" onclick="if(_vlMapFull)toggleVlMapFull();go('house','${esc(h.id)}')" style="color:#1a6dff;font-weight:700;font-size:14px;text-decoration:none">${esc(addr)}</a>` : `<b style="font-size:14px;color:#181c24">${esc(addr)}</b>`;
+    const rowsHtml = list.map(o => {
+      const c = cfgMap[normKind(o.kind)] || { col: "#64748b", ico: "🔸" };
+      const reqLink = `<a href="javascript:void(0)" onclick="if(_vlMapFull)toggleVlMapFull();go('req','${esc(o.req_num)}')" style="color:#1a6dff;text-decoration:none">(${esc(o.req_num)})</a>`;
+      return `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span style="width:28px;height:28px;border-radius:50%;background:${c.col};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0">${c.ico}</span><div style="font-size:12.5px;line-height:1.35;color:#181c24">${esc(o.reason || "Отключение услуг")} ${reqLink}</div></div>`;
+    }).join("");
+    marker.bindPopup(`<div><div style="margin-bottom:4px;padding-right:14px">${addrLink}</div>${rowsHtml}</div>`);
+  }
+
+  if (_vlAutoFocus && bounds.length > 0) {
+    if (bounds.length === 1) _vlMap.setView(bounds[0], 16);
+    else _vlMap.fitBounds(bounds, { padding: new Array(40, 40), maxZoom: 16 });
+  }
+};
+
+const _origRenderPreserveMap = render;
+render = function() {
+  const existingWrap = (ST.page === "home" && _vlMap) ? document.getElementById("vl-map-wrap") : null;
+  if (existingWrap && existingWrap.parentElement) existingWrap.parentElement.removeChild(existingWrap);
+  _origRenderPreserveMap();
+  if (existingWrap && ST.page === "home") {
+    const placeholder = document.getElementById("vl-map-wrap");
+    if (placeholder && placeholder.parentElement) {
+      placeholder.parentElement.replaceChild(existingWrap, placeholder);
+      mountVlMap();
+    }
+  }
+};
 
 </script>
 </body>
