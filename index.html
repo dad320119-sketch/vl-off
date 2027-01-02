@@ -3438,6 +3438,179 @@ render = function() {
     }
   }
 };
+ST.sumMode = ST.sumMode || "overview";
+
+openSummary = function() {
+  ST.sumKind = "all";
+  ST.sumOrg = "all";
+  ST.sumView = "addr";
+  ST.sumMode = "overview";
+  ST.subTab = "now";
+  go("list", "now");
+};
+
+function jumpToSumDetails(kind, org, view) {
+  ST.sumKind = kind || "all";
+  ST.sumOrg = org || "all";
+  ST.sumView = view || "addr";
+  ST.sumMode = "detail";
+  render();
+}
+
+function getOrgGroupLabel(rawOrg) {
+  const s = String(rawOrg || "").trim();
+  if (!s || s === "—" || s === "-") return "Управляющие организации";
+  const low = s.toLowerCase();
+  if (low.includes("управляющ") || low.includes("ук ") || low.includes("«ук") || low.includes("\"ук") || low.includes("тсж") || low.includes("жск") || low.includes("аварийная служба")) {
+    return "Управляющие организации";
+  }
+  return s;
+}
+
+function paintOverviewTable() {
+  if (!ST.selDate) ST.selDate = vlTodayStr();
+  let base = [];
+  if (ST.subTab === "planned") base = ST.outages.filter(o => o.status === "planned");
+  else if (ST.subTab === "now") base = ST.outages.filter(o => o.status === "active");
+  else {
+    base = ST.outages.filter(o => {
+      const dStr = o.started_at ? new Date(o.started_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Vladivostok" }) : "";
+      return dStr === ST.selDate || (ST.selDate === vlTodayStr() && o.status === "active");
+    });
+  }
+
+  const dateLbl = new Date(ST.selDate + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  const totAddrs = new Set(base.map(o => o.addr)).size;
+  const totReqs = new Set(base.map(o => o.req_num || o.id)).size;
+
+  const orgStats = new Map();
+  base.forEach(o => {
+    const grp = getOrgGroupLabel(o.org);
+    if (!orgStats.has(grp)) orgStats.set(grp, { addrs: new Set(), reqs: new Set() });
+    orgStats.get(grp).addrs.add(o.addr);
+    orgStats.get(grp).reqs.add(o.req_num || o.id);
+  });
+  const orgRows = Array.from(orgStats.entries()).sort((a, b) => b[1].addrs.size - a[1].addrs.size);
+
+  const resMeta = [
+    { k: "cold", name: "нет холодной воды", ico: "💧", col: "#2b90d9" },
+    { k: "el",   name: "нет электричества", ico: "⚡", col: "#8b6ce8" },
+    { k: "heat", name: "нет отопления",     ico: "🌡️", col: "#f59e0b" },
+    { k: "hot",  name: "нет горячей воды",  ico: "🔥", col: "#f26430" }
+  ];
+
+  const L = ['<div class="card">'];
+  L.push('<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:13px">');
+  L.push('<span class="ulink" onclick="go(\'home\')">← на главную</span>');
+  L.push('<span style="cursor:pointer;' + (ST.subTab === "today" ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.subTab=\'today\';render()">сегодня (' + dateLbl + ')</span>');
+  L.push('<span style="color:var(--line)">|</span>');
+  L.push('<span style="cursor:pointer;' + (ST.subTab === "planned" ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.subTab=\'planned\';render()">планируются</span>');
+  L.push('<span style="color:var(--line)">|</span>');
+  L.push('<span style="cursor:pointer;' + (ST.subTab === "now" ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.subTab=\'now\';render()">сейчас</span>');
+  L.push('</div>');
+
+  if (ST.subTab === "today") {
+    L.push('<input type="date" class="inp" style="margin-bottom:12px" value="' + esc(ST.selDate) + '" onchange="ST.selDate=this.value;render()">');
+  }
+
+  L.push('<div style="font-size:22px;font-weight:800;margin-bottom:16px">Общая сводка</div>');
+
+  const gridRow = (leftHtml, aCnt, rCnt, onAddr, onReq, isHeader) => {
+    const aHtml = isHeader ? '<span class="sub">адреса</span>' : (aCnt > 0 ? '<span class="ulink" onclick="' + onAddr + '">' + aCnt + '</span>' : '<span class="sub">0</span>');
+    const rHtml = isHeader ? '<span class="sub">отключения</span>' : (rCnt > 0 ? '<span class="ulink" onclick="' + onReq + '">' + rCnt + '</span>' : '<span class="sub">0</span>');
+    return '<div style="display:grid;grid-template-columns:1fr 64px 82px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px">' +
+      '<div>' + leftHtml + '</div><div style="text-align:right">' + aHtml + '</div><div style="text-align:right">' + rHtml + '</div></div>';
+  };
+
+  L.push(gridRow('<span class="ulink" onclick="jumpToSumDetails(\'all\',\'all\',\'addr\')">всего</span>', totAddrs, totReqs, "jumpToSumDetails('all','all','addr')", "jumpToSumDetails('all','all','req')", false));
+
+  L.push('<div style="margin-top:16px">');
+  L.push(gridRow('<span class="sub">организации</span>', 0, 0, "", "", true));
+  if (!orgRows.length) {
+    L.push('<div class="sub" style="padding:10px 0">Отключений нет</div>');
+  } else {
+    orgRows.forEach(([orgName, st]) => {
+      const safeOrg = esc(orgName).replace(/'/g, "\\'");
+      L.push(gridRow(
+        '<span class="ulink" onclick="jumpToSumDetails(\'all\',\'' + safeOrg + '\',\'addr\')">' + esc(orgName) + '</span>',
+        st.addrs.size, st.reqs.size,
+        "jumpToSumDetails('all','" + safeOrg + "','addr')",
+        "jumpToSumDetails('all','" + safeOrg + "','req')",
+        false
+      ));
+    });
+  }
+  L.push('</div>');
+
+  L.push('<div style="margin-top:18px">');
+  L.push(gridRow('<span class="sub">ресурсы</span>', 0, 0, "", "", true));
+  resMeta.forEach(rm => {
+    const subItems = base.filter(o => normKind(o.kind) === rm.k);
+    const aCnt = new Set(subItems.map(o => o.addr)).size;
+    const rCnt = new Set(subItems.map(o => o.req_num || o.id)).size;
+    const left = '<div style="display:flex;align-items:center;gap:10px">' +
+      '<span style="width:24px;height:24px;border-radius:50%;background:' + rm.col + ';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">' + rm.ico + '</span>' +
+      '<span class="ulink" onclick="jumpToSumDetails(\'' + rm.k + '\',\'all\',\'addr\')">' + rm.name + '</span></div>';
+    L.push(gridRow(left, aCnt, rCnt, "jumpToSumDetails('" + rm.k + "','all','addr')", "jumpToSumDetails('" + rm.k + "','all','req')", false));
+  });
+  L.push('</div></div>');
+  return L.join("");
+}
+
+const _origPaintListSummary = paintList;
+paintList = function() {
+  if (ST.sumMode === "overview") return paintOverviewTable();
+
+  let base = [];
+  if (ST.subTab === "planned") base = ST.outages.filter(o => o.status === "planned");
+  else if (ST.subTab === "now") base = ST.outages.filter(o => o.status === "active");
+  else {
+    base = ST.outages.filter(o => {
+      const dStr = o.started_at ? new Date(o.started_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Vladivostok" }) : "";
+      return dStr === ST.selDate || (ST.selDate === vlTodayStr() && o.status === "active");
+    });
+  }
+
+  if (ST.sumOrg === "Управляющие организации") {
+    const savedOrg = ST.sumOrg;
+    ST.sumOrg = "all";
+    const savedOutages = ST.outages;
+    ST.outages = savedOutages.filter(o => getOrgGroupLabel(o.org) === "Управляющие организации");
+    let html = _origPaintListSummary();
+    ST.outages = savedOutages;
+    ST.sumOrg = savedOrg;
+    html = html.replace('onclick="go(\'home\')"', 'onclick="ST.sumMode=\'overview\';render()"');
+    return html;
+  }
+
+  let html = _origPaintListSummary();
+  html = html.replace('onclick="go(\'home\')"', 'onclick="ST.sumMode=\'overview\';render()"');
+  return html;
+};
+
+const _origPaintHomeSummaryBtn = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeSummaryBtn();
+  html = html.replace(
+    'onclick="ST.sumKind=\'all\';ST.sumOrg=\'all\';go(\'list\',\'today\')"',
+    'onclick="ST.sumMode=\'overview\';ST.subTab=\'today\';go(\'list\',\'today\')"'
+  );
+  html = html.replace(
+    'onclick="ST.sumKind=\'all\';ST.sumOrg=\'all\';go(\'list\',\'planned\')"',
+    'onclick="ST.sumMode=\'overview\';ST.subTab=\'planned\';go(\'list\',\'planned\')"'
+  );
+  html = html.replace(
+    'onclick="ST.sumKind=\'all\';ST.sumOrg=\'all\';go(\'list\',\'now\')"',
+    'onclick="ST.sumMode=\'overview\';ST.subTab=\'now\';go(\'list\',\'now\')"'
+  );
+  html = html.replace(
+    /onclick="ST\.sumKind='(cold|hot|el|heat)';ST\.sumOrg='all';ST\.sumView='addr';go\('list','now'\)"/g,
+    'onclick="ST.sumMode=\'detail\';ST.sumKind=\'$1\';ST.sumOrg=\'all\';ST.sumView=\'addr\';go(\'list\',\'now\')"'
+  );
+  return html;
+};
+
+render();
 
 </script>
 </body>
