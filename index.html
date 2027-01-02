@@ -3871,6 +3871,58 @@ paintHome = function() {
 };
 
 render();
+document.addEventListener("click", function(e) {
+  const prevTip = document.getElementById("home-bar-tip");
+  const barsWrap = e.target.closest(".chart-bars");
+  if (!barsWrap) {
+    if (prevTip) prevTip.remove();
+    return;
+  }
+
+  const cols = Array.from(barsWrap.children);
+  const col = cols.find(c => c === e.target || c.contains(e.target));
+  if (!col) {
+    if (prevTip) prevTip.remove();
+    return;
+  }
+
+  e.stopPropagation();
+  const same = prevTip && prevTip.parentElement === col;
+  if (prevTip) prevTip.remove();
+  if (same) return;
+
+  const idx = cols.indexOf(col);
+  const total = Math.max(1, cols.length);
+  const is60m = ST.chartMode === "60m";
+  const stepMs = is60m ? 5 * 60000 : 3600000;
+  const now = Date.now();
+  const bucketEnd = now - (total - 1 - idx) * stepMs;
+  const bucketStart = bucketEnd - stepMs;
+  const lbl = new Date(bucketEnd).toLocaleTimeString("ru-RU", { timeZone: "Asia/Vladivostok", hour: "2-digit", minute: "2-digit" });
+
+  const cnt = { cold: 0, hot: 0, el: 0, heat: 0 };
+  ST.outages.forEach(o => {
+    const st = new Date(o.started_at || 0).getTime();
+    if (st >= bucketStart && st < bucketEnd) {
+      const k = normKind(o.kind);
+      if (cnt[k] !== undefined) cnt[k]++;
+    }
+  });
+
+  col.style.position = "relative";
+  col.style.overflow = "visible";
+  col.style.cursor = "pointer";
+
+  const tip = document.createElement("div");
+  tip.id = "home-bar-tip";
+  tip.style.cssText = "position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px;z-index:50;background:var(--card);border:1.5px solid #2b90d9;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.4;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.28);pointer-events:none";
+  tip.innerHTML = '<div style="color:var(--sub);font-weight:700;margin-bottom:2px">' + lbl + '</div>' +
+    '<div><b style="color:#38bdf8">•</b> ХВС: <b>' + cnt.cold + '</b></div>' +
+    '<div><b style="color:#ef4444">•</b> ГВС: <b>' + cnt.hot + '</b></div>' +
+    '<div><b style="color:#8b5cf6">•</b> ЭЛ: <b>' + cnt.el + '</b></div>' +
+    '<div><b style="color:#f97316">•</b> ЦО: <b>' + cnt.heat + '</b></div>';
+  col.appendChild(tip);
+});
 
 </script>
 </body>
