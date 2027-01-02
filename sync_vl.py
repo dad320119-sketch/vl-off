@@ -486,6 +486,52 @@ def sync_house_passports(total_limit=25):
             fb_upsert("vl_houses", upd)
     _orig_sync_pass(total_limit)
 
+def find_vl_building_id(pg, raw_addr):
+    clean = re.sub(r"\b(?:ул|пр-кт|пер|б-р|ш|наб|пл)\.\s*", "", str(raw_addr or ""), flags=re.I).strip()
+    parts = clean.rsplit(" ", 1)
+    q_comma = f"{parts[0]}, {parts[1]}" if len(parts) == 2 else clean
+
+    for query in (q_comma, clean):
+        try:
+            enc = urllib.parse.quote(query)
+            data = pg.evaluate(f"""async () => {{
+                const r = await fetch('/off/search-buildings?query={enc}');
+                return r.ok ? await r.json() : null;
+            }}""")
+            if isinstance(data, list) and data:
+                return str(data[0].get("id") or "")
+            if isinstance(data, dict):
+                bld = data.get("buildings") or data
+                if isinstance(bld, dict) and bld:
+                    first = next(iter(bld.values()))
+                    if isinstance(first, dict) and first.get("id"):
+                        return str(first["id"])
+        except Exception:
+            pass
+    return ""
+
+_orig_sync_pass = sync_house_passports
+def sync_house_passports(total_limit=25):
+    hs_all = fb_get_list("vl_houses")
+    unloaded = [h for h in hs_all if not h.get("info_loaded")]
+    if unloaded:
+        with sync_playwright() as p:
+            br = p.chromium.launch(headless=True)
+            pg = br.new_page()
+            pg.goto(BASE_VL + "/off/", wait_until="domcontentloaded", timeout=30000)
+            upd = []
+            for h in unloaded[:15]:
+                hid = str(h.get("id") or "")
+                if not re.search(r"HC_REAL_(\d+)", hid):
+                    b_id = find_vl_building_id(pg, h.get("addr"))
+                    if b_id:
+                        h["id"] = f"HC_REAL_{b_id}"
+                        upd.append(h)
+            br.close()
+            if upd:
+                fb_upsert("vl_houses", upd)
+    _orig_sync_pass(total_limit)
+
 if __name__ == "__main__":
     main()
     sync_house_passports(25)
