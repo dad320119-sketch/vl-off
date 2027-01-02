@@ -3331,9 +3331,8 @@ paintProfile = function() {
 };
 
 loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
-function ensureDevAccRow() {
-  if (!ST.me || ST.me.login !== "@Developer" || ST.page !== "profile") return;
-  if (document.getElementById("dev-acc-row")) return;
+new MutationObserver(() => {
+  if (!ST.me || ST.me.login !== "@Developer" || ST.page !== "profile" || document.getElementById("dev-acc-row")) return;
   const rows = document.querySelectorAll("#app .card:first-child .sw-row");
   if (rows.length) {
     const div = document.createElement("div");
@@ -3342,10 +3341,7 @@ function ensureDevAccRow() {
     div.innerHTML = '<span>👥 Аккаунты на сайте:</span><button type="button" class="btn sm pri" onclick="openAllAccountsModal()">Открыть список (' + (ST.usersList ? ST.usersList.length : 0) + ')</button>';
     rows[rows.length - 1].after(div);
   }
-}
-const _origRenderAccRow = render;
-render = function() { _origRenderAccRow(); ensureDevAccRow(); };
-ensureDevAccRow();
+}).observe(document.getElementById("app"), { childList: true });
 
 </script>
 </body>
