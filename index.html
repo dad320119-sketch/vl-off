@@ -3857,6 +3857,20 @@ function showHomeBarTip(el, e) {
 }
 
 render();
+const _origPaintHomeFinalCombo = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeFinalCombo();
+  const actCnt = new Set(ST.outages.filter(o => o.status === "active").map(o => o.addr)).size;
+  const mapPreviewCard = '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer" onclick="go(\'map\')">' +
+    '<div><div style="font-weight:800;font-size:15px">🗺️ Карта отключений Владивостока</div>' +
+    '<div class="sub" style="margin-top:2px">Активных домов на карте: <b>' + actCnt + '</b> · 24 часа / 60 минут</div></div>' +
+    '<button type="button" class="btn sm pri">Открыть →</button></div>';
+
+  html = html.replace(/<div class="card" style="padding:10px"><div class="vl-map-wrap[\s\S]*?<\/div><\/div><\/div>/, mapPreviewCard);
+  return html;
+};
+
+render();
 
 </script>
 </body>
