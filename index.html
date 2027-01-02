@@ -4223,6 +4223,217 @@ buildTop10CardHtml = function() {
 };
 
 render();
+let _lastNotifiedOutSig = "";
+
+function checkMyHousesAlert() {
+  const watchedIds = Array.from(new Set([ST.myHouseId, ...(ST.subHouses || [])].filter(Boolean)));
+  if (!watchedIds.length) return;
+
+  const watchedHouses = watchedIds.map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+  if (!watchedHouses.length) return;
+
+  const addrToMeta = new Map();
+  watchedHouses.forEach(h => {
+    addrToMeta.set(h.addr, { id: h.id, isMy: h.id === ST.myHouseId });
+  });
+
+  const hits = ST.outages.filter(o => o.status === "active" && addrToMeta.has(o.addr));
+  if (!hits.length) {
+    const oldBanner = document.getElementById("tau-my-alert");
+    if (oldBanner) oldBanner.remove();
+    return;
+  }
+
+  const sig = hits.map(o => o.id).sort().join("|");
+  if (sig === _lastNotifiedOutSig) return;
+  _lastNotifiedOutSig = sig;
+
+  let banner = document.getElementById("tau-my-alert");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "tau-my-alert";
+    banner.style.cssText = "position:fixed;top:58px;left:10px;right:10px;max-width:740px;margin:0 auto;z-index:90;background:var(--card);border:2px solid var(--warn);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:tauFadeUp .25s ease-out both";
+    document.body.appendChild(banner);
+  }
+
+  const byAddr = new Map();
+  hits.forEach(o => {
+    if (!byAddr.has(o.addr)) byAddr.set(o.addr, []);
+    byAddr.get(o.addr).push(o);
+  });
+
+  const rowsHtml = Array.from(byAddr.entries()).map(([addr, list]) => {
+    const meta = addrToMeta.get(addr);
+    const badge = meta.isMy ? "🏠 Мой дом" : "🔔 Подписка";
+    const resTxt = list.map(o => (RES[o.kind]?.ico || "🔸") + " " + (RES[o.kind]?.name || o.kind)).join(", ");
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">' +
+      '<div style="font-size:12.5px"><span class="pill warn" style="margin-right:5px">' + badge + '</span><b>' + esc(addr) + '</b><div class="sub" style="margin-top:2px">' + resTxt + '</div></div>' +
+      '<button type="button" class="btn sm pri" onclick="document.getElementById(\'tau-my-alert\').remove();go(\'house\',\'' + esc(meta.id) + '\')">Открыть →</button></div>';
+  }).join("");
+
+  banner.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+    '<div style="font-weight:800;font-size:14px;color:var(--warn)">⚠️ Внимание! Отключение по вашим адресам</div>' +
+    '<button type="button" class="ibtn" style="padding:3px 8px" onclick="document.getElementById(\'tau-my-alert\').remove()">✕</button></div>' +
+    rowsHtml;
+}
+
+const _origSyncCloudAlert = syncCloud;
+syncCloud = async function(force) {
+  await _origSyncCloudAlert(force);
+  checkMyHousesAlert();
+};
+setTimeout(checkMyHousesAlert, 600);
+
+ST.dbStatTab = "loaded";
+ST.dbStatSearch = "";
+
+function getHouseLoadedFields(h) {
+  const tags = [];
+  if (h.zip && h.zip !== "690000") tags.push("индекс " + h.zip);
+  if (h.year && h.year !== "1985") tags.push(h.year + " г.");
+  if (h.material && h.material !== "Панельный") tags.push(h.material);
+  if (h.floors && h.floors !== "9") tags.push(h.floors + " эт.");
+  if (h.entrances && h.entrances !== "4") tags.push(h.entrances + " под.");
+  if (h.area) tags.push(h.area + " м²");
+  if (h.rooms_area) tags.push("пом. " + h.rooms_area + " м²");
+  if (h.uk && h.uk !== "—" && h.uk !== "УК г. Владивостока") tags.push(h.uk);
+  const comms = [h.has_heat ? "ЦО" : "", h.has_hot ? "ГВС" : "", h.has_cold ? "ХВС" : ""].filter(Boolean);
+  if (comms.length) tags.push(comms.join("/"));
+  return tags;
+}
+
+function openDbStatsModal() {
+  const loaded = ST.houses.filter(h => h.info_loaded || h.has_cold || h.area);
+  const pending = ST.houses.filter(h => !(h.info_loaded || h.has_cold || h.area));
+  const uks = ST.uks || [];
+  const q = (ST.dbStatSearch || "").trim().toLowerCase();
+
+  const box = getTauModal();
+  let bodyHtml = "";
+
+  if (ST.dbStatTab === "loaded") {
+    const flt = q ? loaded.filter(h => h.addr.toLowerCase().includes(q) || (h.uk || "").toLowerCase().includes(q)) : loaded;
+    bodyHtml = flt.length
+      ? flt.slice(0, 120).map(h => {
+          const flds = getHouseLoadedFields(h);
+          return '<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center">' +
+            '<span class="ulink" onclick="document.getElementById(\'tau-modal\').style.display=\'none\';go(\'house\',\'' + esc(h.id) + '\')">' + esc(h.addr) + '</span>' +
+            '<span class="sub">' + esc(h.district || "") + '</span></div>' +
+            '<div class="sub" style="margin-top:3px;color:var(--ok)">Получено: ' + esc(flds.length ? flds.join(" · ") : "базовая карточка") + '</div></div>';
+        }).join("") + (flt.length > 120 ? '<div class="sub" style="padding:8px 0">Показаны первые 120 из ' + flt.length + ' (используйте поиск выше)</div>' : '')
+      : '<div class="sub" style="padding:10px 0">Ничего не найдено</div>';
+  } else if (ST.dbStatTab === "pending") {
+    const flt = q ? pending.filter(h => h.addr.toLowerCase().includes(q)) : pending;
+    bodyHtml = flt.length
+      ? flt.slice(0, 120).map(h =>
+          '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px">' +
+          '<span class="ulink" onclick="document.getElementById(\'tau-modal\').style.display=\'none\';go(\'house\',\'' + esc(h.id) + '\')">' + esc(h.addr) + '</span>' +
+          '<span class="sub">' + esc(h.district || "") + '</span></div>'
+        ).join("") + (flt.length > 120 ? '<div class="sub" style="padding:8px 0">Показаны первые 120 из ' + flt.length + '</div>' : '')
+      : '<div class="sub" style="padding:10px 0">Все дома уже загружены!</div>';
+  } else {
+    const flt = q ? uks.filter(u => (u.name || "").toLowerCase().includes(q)) : uks;
+    bodyHtml = flt.length
+      ? flt.map(u => {
+          const hasInfo = (u.director && u.director !== "—") || (u.contacts && u.contacts !== "—");
+          return '<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">' +
+            '<span class="ulink" onclick="document.getElementById(\'tau-modal\').style.display=\'none\';openUkCard(\'' + esc(u.name) + '\')">' + esc(u.name) + '</span>' +
+            '<span class="pill ' + (hasInfo ? "ok" : "warn") + '">' + (hasInfo ? "Полная" : "Базовая") + '</span></div>' +
+            '<div class="sub" style="margin-top:2px">' + esc(u.director && u.director !== "—" ? "Рук.: " + u.director : "Контакты не заполнены") + '</div></div>';
+        }).join("")
+      : '<div class="sub" style="padding:10px 0">Карточек УК пока нет</div>';
+  }
+
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:440px;width:100%;max-height:86vh;display:flex;flex-direction:column">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:8px">📊 Статистика базы домов и УК</div>' +
+    '<div class="sub" style="margin-bottom:10px">Всего домов: <b>' + ST.houses.length + '</b> · Паспортов: <b style="color:var(--ok)">' + loaded.length + '</b> · Осталось: <b>' + pending.length + '</b> · УК: <b>' + uks.length + '</b></div>' +
+    '<div class="tabs" style="margin-bottom:8px">' +
+      '<button type="button" class="tab ' + (ST.dbStatTab === "loaded" ? "act" : "") + '" onclick="ST.dbStatTab=\'loaded\';openDbStatsModal()">✅ С паспортом (' + loaded.length + ')</button>' +
+      '<button type="button" class="tab ' + (ST.dbStatTab === "pending" ? "act" : "") + '" onclick="ST.dbStatTab=\'pending\';openDbStatsModal()">⏳ В очереди (' + pending.length + ')</button>' +
+      '<button type="button" class="tab ' + (ST.dbStatTab === "uks" ? "act" : "") + '" onclick="ST.dbStatTab=\'uks\';openDbStatsModal()">🏢 УК (' + uks.length + ')</button>' +
+    '</div>' +
+    '<input class="inp" placeholder="🔍 Поиск адреса или УК..." value="' + esc(ST.dbStatSearch) + '" oninput="ST.dbStatSearch=this.value;openDbStatsModal()" style="margin-bottom:8px;padding:8px 10px;font-size:13px">' +
+    '<div style="overflow-y:auto;flex:1;padding-right:4px">' + bodyHtml + '</div>' +
+    '<button type="button" class="btn sec" style="width:100%;margin-top:10px" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Закрыть</button>' +
+  '</div>';
+  box.style.display = "flex";
+}
+
+new MutationObserver(() => {
+  if (!ST.me || ST.me.login !== "@Developer" || ST.page !== "profile" || document.getElementById("dev-db-stat-row")) return;
+  const rows = document.querySelectorAll("#app .card:first-child .sw-row");
+  if (rows.length) {
+    const loadedCnt = ST.houses.filter(h => h.info_loaded || h.has_cold || h.area).length;
+    const div = document.createElement("div");
+    div.id = "dev-db-stat-row";
+    div.className = "sw-row";
+    div.innerHTML = '<span>📊 База паспортов: <b>' + loadedCnt + ' / ' + ST.houses.length + '</b> · УК: <b>' + (ST.uks ? ST.uks.length : 0) + '</b></span>' +
+      '<button type="button" class="btn sm pri" onclick="openDbStatsModal()">Подробнее</button>';
+    rows[rows.length - 1].after(div);
+  }
+}).observe(document.getElementById("app"), { childList: true });
+checkMyHousesAlert = function() {
+  const watchedIds = Array.from(new Set([ST.myHouseId, ...(ST.subHouses || [])].filter(Boolean)));
+  if (!watchedIds.length) return;
+
+  const watchedHouses = watchedIds.map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+  if (!watchedHouses.length) return;
+
+  const addrToMeta = new Map();
+  watchedHouses.forEach(h => {
+    addrToMeta.set(h.addr, { id: h.id, isMy: h.id === ST.myHouseId });
+  });
+
+  const hits = ST.outages.filter(o => o.status === "active" && addrToMeta.has(o.addr));
+  if (!hits.length) {
+    const oldBanner = document.getElementById("tau-my-alert");
+    if (oldBanner) oldBanner.remove();
+    return;
+  }
+
+  const sig = hits.map(o => o.id).sort().join("|");
+  if (sig === _lastNotifiedOutSig) return;
+  _lastNotifiedOutSig = sig;
+
+  let seenCounts = {};
+  try { seenCounts = JSON.parse(localStorage.getItem("vl_alert_seen") || "{}"); } catch (e) {}
+
+  const freshHits = hits.filter(o => (seenCounts[o.id] || 0) < 2);
+  if (!freshHits.length) return;
+
+  freshHits.forEach(o => { seenCounts[o.id] = (seenCounts[o.id] || 0) + 1; });
+  localStorage.setItem("vl_alert_seen", JSON.stringify(seenCounts));
+
+  let banner = document.getElementById("tau-my-alert");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "tau-my-alert";
+    banner.style.cssText = "position:fixed;top:58px;left:10px;right:10px;max-width:740px;margin:0 auto;z-index:90;background:var(--card);border:2px solid var(--warn);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:tauFadeUp .25s ease-out both";
+    document.body.appendChild(banner);
+  }
+
+  const byAddr = new Map();
+  freshHits.forEach(o => {
+    if (!byAddr.has(o.addr)) byAddr.set(o.addr, []);
+    byAddr.get(o.addr).push(o);
+  });
+
+  const rowsHtml = Array.from(byAddr.entries()).map(([addr, list]) => {
+    const meta = addrToMeta.get(addr);
+    const badge = meta.isMy ? "🏠 Мой дом" : "🔔 Подписка";
+    const resTxt = list.map(o => (RES[o.kind]?.ico || "🔸") + " " + (RES[o.kind]?.name || o.kind)).join(", ");
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">' +
+      '<div style="font-size:12.5px"><span class="pill warn" style="margin-right:5px">' + badge + '</span><b>' + esc(addr) + '</b><div class="sub" style="margin-top:2px">' + resTxt + '</div></div>' +
+      '<button type="button" class="btn sm pri" onclick="document.getElementById(\'tau-my-alert\').remove();go(\'house\',\'' + esc(meta.id) + '\')">Открыть →</button></div>';
+  }).join("");
+
+  banner.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+    '<div style="font-weight:800;font-size:14px;color:var(--warn)">⚠️ Внимание! Отключение по вашим адресам</div>' +
+    '<button type="button" class="ibtn" style="padding:3px 8px" onclick="document.getElementById(\'tau-my-alert\').remove()">✕</button></div>' +
+    rowsHtml;
+};
 
 </script>
 </body>
