@@ -3753,6 +3753,110 @@ paintHome = function() {
 };
 
 render();
+paintHome = _origPaintHomeChartAndMap;
+
+function buildVlChartHtml(withNavHeader) {
+  const is60m = ST.chartSpan === "60m";
+  const slots = is60m ? 30 : 24;
+  const stepMs = is60m ? 2 * 60000 : 3600000;
+  const now = Date.now();
+
+  const cols = [];
+  for (let i = slots - 1; i >= 0; i--) {
+    const tEnd = now - i * stepMs;
+    const tStart = tEnd - stepMs;
+    const d = new Date(tEnd);
+    const lbl = d.toLocaleTimeString("ru-RU", { timeZone: "Asia/Vladivostok", hour: "2-digit", minute: "2-digit" });
+
+    const inSlot = ST.outages.filter(o => {
+      const st = Number(o.started_at) || 0;
+      const en = Number(o.end_at) || 0;
+      if (st <= 0 || st > tEnd) return false;
+      if (o.status === "active") return true;
+      return en > 0 && en >= tStart;
+    });
+
+    const cnt = { cold: 0, hot: 0, el: 0, heat: 0 };
+    inSlot.forEach(o => { const k = normKind(o.kind); if (cnt[k] !== undefined) cnt[k]++; });
+    const tot = cnt.cold + cnt.hot + cnt.el + cnt.heat;
+    const mainK = tot === 0 ? "none" : Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+    cols.push({ lbl, cnt, tot, mainK });
+  }
+
+  const minTot = Math.min(...cols.map(c => c.tot));
+  const maxTot = Math.max(1, ...cols.map(c => c.tot));
+  const spanTot = Math.max(1, maxTot - minTot);
+  const kCol = { cold: "#2b90d9", hot: "#f26430", el: "#8b6ce8", heat: "#f59e0b", none: "var(--line)" };
+
+  const barsHtml = cols.map((c, idx) => {
+    const hPx = c.tot > 0 ? Math.max(8, Math.round(((c.tot - minTot) / spanTot) * 32) + 8) : 4;
+    const isSel = ST.chartTipIdx === idx;
+    const tip = isSel
+      ? '<div onclick="event.stopPropagation()" style="position:absolute;bottom:48px;left:50%;transform:translateX(-50%);z-index:30;background:var(--card);border:1.5px solid #2b90d9;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.4;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.22)">' +
+        '<div style="color:var(--sub);font-weight:700;margin-bottom:2px">' + c.lbl + '</div>' +
+        '<div><b style="color:#2b90d9">•</b> ХВС: <b>' + c.cnt.cold + '</b></div>' +
+        '<div><b style="color:#f26430">•</b> ГВС: <b>' + c.cnt.hot + '</b></div>' +
+        '<div><b style="color:#8b6ce8">•</b> ЭЛ: <b>' + c.cnt.el + '</b></div>' +
+        '<div><b style="color:#f59e0b">•</b> ЦО: <b>' + c.cnt.heat + '</b></div></div>'
+      : '';
+    return '<div onclick="ST.chartTipIdx=(ST.chartTipIdx===' + idx + '?-1:' + idx + ');render()" style="position:relative;flex:1;height:44px;display:flex;align-items:flex-end;justify-content:center;cursor:pointer">' +
+      tip + '<div style="width:4px;height:' + hPx + 'px;border-radius:2px;background:' + kCol[c.mainK] + ';opacity:' + (isSel ? "1" : ".88") + '"></div></div>';
+  }).join("");
+
+  return '<div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;font-size:13px">' +
+    '<span class="ulink" onclick="go(\'home\')">← на главную</span>' +
+    '<span style="cursor:pointer;' + (!is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'24h\';ST.chartTipIdx=-1;render()">24 часа</span>' +
+    '<span style="color:var(--line)">|</span>' +
+    '<span style="cursor:pointer;' + (is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'60m\';ST.chartTipIdx=-1;render()">60 минут</span></div>' +
+    '<div style="display:flex;align-items:flex-end;gap:2px;padding-top:44px;position:relative">' + barsHtml + '</div>';
+}
+
+const _origPaintHomeRestoreChart = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeRestoreChart();
+  html = html.replace(/<div class="bar-col"([^>]*)>/g, '<div class="bar-col"$1 onclick="showHomeBarTip(this,event)" style="cursor:pointer;position:relative">');
+  return html;
+};
+
+function showHomeBarTip(el, e) {
+  if (e) e.stopPropagation();
+  const prev = document.getElementById("home-bar-tip");
+  const same = prev && prev.parentElement === el;
+  if (prev) prev.remove();
+  if (same) return;
+
+  const cols = Array.from(el.parentElement.querySelectorAll(".bar-col"));
+  const idx = cols.indexOf(el);
+  const total = Math.max(1, cols.length);
+  const is60m = total > 24;
+  const stepMs = is60m ? 2 * 60000 : 3600000;
+  const tEnd = Date.now() - (total - 1 - idx) * stepMs;
+  const tStart = tEnd - stepMs;
+  const lbl = new Date(tEnd).toLocaleTimeString("ru-RU", { timeZone: "Asia/Vladivostok", hour: "2-digit", minute: "2-digit" });
+
+  const inSlot = ST.outages.filter(o => {
+    const st = Number(o.started_at) || 0;
+    const en = Number(o.end_at) || 0;
+    if (st <= 0 || st > tEnd) return false;
+    if (o.status === "active") return true;
+    return en > 0 && en >= tStart;
+  });
+  const cnt = { cold: 0, hot: 0, el: 0, heat: 0 };
+  inSlot.forEach(o => { const k = normKind(o.kind); if (cnt[k] !== undefined) cnt[k]++; });
+
+  const tip = document.createElement("div");
+  tip.id = "home-bar-tip";
+  tip.onclick = ev => ev.stopPropagation();
+  tip.style.cssText = "position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px;z-index:35;background:var(--card);border:1.5px solid #2b90d9;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.4;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+  tip.innerHTML = '<div style="color:var(--sub);font-weight:700;margin-bottom:2px">' + lbl + '</div>' +
+    '<div><b style="color:#2b90d9">•</b> ХВС: <b>' + cnt.cold + '</b></div>' +
+    '<div><b style="color:#f26430">•</b> ГВС: <b>' + cnt.hot + '</b></div>' +
+    '<div><b style="color:#8b6ce8">•</b> ЭЛ: <b>' + cnt.el + '</b></div>' +
+    '<div><b style="color:#f59e0b">•</b> ЦО: <b>' + cnt.heat + '</b></div>';
+  el.appendChild(tip);
+}
+
+render();
 
 </script>
 </body>
