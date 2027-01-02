@@ -4587,6 +4587,89 @@ checkMyHousesAlert = function() {
   }
   _origCheckAlertOnce();
 };
+openUkEditModal = function(ukName) {
+  const ukObj = ST.uks.find(u => u.name === ukName) || { id: "UK_" + cleanKey(ukName), name: ukName, director: "", address: "", hours: "", contacts: "" };
+  const ukId = ukObj.id || ("UK_" + cleanKey(ukName));
+  const cleanVal = v => (!v || v === "—" || v === "-" || v === "]") ? "" : v;
+
+  const box = getTauModal();
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:420px;width:100%;max-height:88vh;overflow-y:auto">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">ТАУ·ОТКЛЮЧЕНИЯ · Карточка УК</div>' +
+    '<div class="sub" style="margin-bottom:3px">Название УК</div><input class="inp" id="uk-ed-name" value="' + esc(ukObj.name) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Руководитель</div><input class="inp" id="uk-ed-dir" value="' + esc(cleanVal(ukObj.director)) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Адрес офиса</div><input class="inp" id="uk-ed-adr" value="' + esc(cleanVal(ukObj.address)) + '" style="margin-bottom:6px">' +
+    '<div class="sub" style="margin-bottom:3px">Время работы</div><textarea class="inp" id="uk-ed-hrs" rows="3" style="margin-bottom:6px">' + esc(cleanVal(ukObj.hours)) + '</textarea>' +
+    '<div class="sub" style="margin-bottom:3px">Контакты и телефоны</div><textarea class="inp" id="uk-ed-cnt" rows="3" style="margin-bottom:10px">' + esc(cleanVal(ukObj.contacts)) + '</textarea>' +
+    '<div style="border-top:1px solid var(--line);padding-top:10px;margin-bottom:12px">' +
+      '<div style="font-weight:700;font-size:13px;margin-bottom:6px">🏠 Обслуживаемые дома этой УК:</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:6px">' +
+        '<input class="inp" id="uk-add-q" placeholder="🔍 Найти дом для добавления..." oninput="filterUkAddHouseList(\'' + esc(ukId) + '\',\'' + esc(ukObj.name) + '\')" style="padding:7px 10px;font-size:12.5px">' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+        '<select class="inp" id="uk-add-sel" style="padding:7px 10px;font-size:12.5px"></select>' +
+        '<button type="button" class="btn sm ok" onclick="attachHouseToUk(\'' + esc(ukId) + '\')">➕ Добавить</button>' +
+      '</div>' +
+      '<div id="uk-cur-houses" style="max-height:140px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px"></div>' +
+    '</div>' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" onclick="saveUkModal(\'' + esc(ukId) + '\')">💾 Сохранить</button>' +
+    '<button type="button" class="btn sec" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Отмена</button></div></div>';
+
+  box.style.display = "flex";
+  renderUkModalHouses(ukId, ukObj.name);
+};
+
+function renderUkModalHouses(ukId, ukName) {
+  const attached = ST.houses.filter(h => (ukId && h.uk_id === ukId) || (h.uk && h.uk.toLowerCase() === ukName.toLowerCase()));
+  const box = document.getElementById("uk-cur-houses");
+  if (box) {
+    box.innerHTML = attached.length
+      ? attached.map(h =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:12.5px">' +
+          '<span>' + esc(h.addr) + '</span>' +
+          '<button type="button" class="btn sm bad" style="padding:2px 7px" onclick="detachHouseFromUk(\'' + esc(h.id) + '\',\'' + esc(ukId) + '\')">✕</button></div>'
+        ).join("")
+      : '<div class="sub" style="padding:6px 0">Нет привязанных домов</div>';
+  }
+  filterUkAddHouseList(ukId, ukName);
+}
+
+function filterUkAddHouseList(ukId, ukName) {
+  const sel = document.getElementById("uk-add-sel");
+  if (!sel) return;
+  const q = (document.getElementById("uk-add-q")?.value || "").trim().toLowerCase();
+  const avail = ST.houses.filter(h => {
+    const isThis = (ukId && h.uk_id === ukId) || (h.uk && h.uk.toLowerCase() === ukName.toLowerCase());
+    if (isThis) return false;
+    return !q || h.addr.toLowerCase().includes(q);
+  });
+  sel.innerHTML = '<option value="">— Выберите дом (' + avail.length + ') —</option>' +
+    avail.slice(0, 150).map(h => '<option value="' + esc(h.id) + '">' + esc(h.addr) + '</option>').join("");
+}
+
+async function attachHouseToUk(ukId) {
+  const sel = document.getElementById("uk-add-sel");
+  const hid = sel ? sel.value : "";
+  if (!hid) return alert("Выберите дом из списка!");
+  const h = ST.houses.find(x => x.id === hid);
+  const curName = (document.getElementById("uk-ed-name")?.value || "").trim();
+  if (!h || !curName) return;
+  h.uk = curName;
+  h.uk_id = ukId;
+  await fbPatch("vl_houses/" + cleanKey(h.id), { uk: curName, uk_id: ukId });
+  renderUkModalHouses(ukId, curName);
+  render();
+}
+
+async function detachHouseFromUk(hid, ukId) {
+  const h = ST.houses.find(x => x.id === hid);
+  const curName = (document.getElementById("uk-ed-name")?.value || "").trim();
+  if (!h) return;
+  h.uk = "—";
+  h.uk_id = "";
+  await fbPatch("vl_houses/" + cleanKey(h.id), { uk: "—", uk_id: "" });
+  renderUkModalHouses(ukId, curName);
+  render();
+}
 
 </script>
 </body>
