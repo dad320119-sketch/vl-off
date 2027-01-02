@@ -4562,6 +4562,14 @@ paintHouse = function(hid) {
 };
 
 render();
+const _origPaintUkHideEmpty = paintUk;
+paintUk = function(ukKey) {
+  let html = _origPaintUkHideEmpty(ukKey);
+  html = html.replace(/<div style="display:grid;grid-template-columns:125px 1fr;[^"]*"><span class="sub">[^<]+<\/span><div>(?:—|-|\]|\s*)<\/div><\/div>/g, "");
+  return html;
+};
+
+render();
 
 </script>
 </body>
