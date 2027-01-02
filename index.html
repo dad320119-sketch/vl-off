@@ -4760,6 +4760,38 @@ new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true, attributes: true });
 
 render();
+const _origPaintHomeRecentFix = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeRecentFix();
+  if (html.includes("Недавно смотрели:")) return html;
+
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem("vl_recent_houses") || "[]"); } catch (e) {}
+  const valid = arr.map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+  if (!valid.length) return html;
+
+  const pool = [...valid];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const chips = pool.slice(0, 4).map(h => {
+    const hasAct = ST.outages.some(o => o.addr === h.addr && o.status === "active");
+    const hasPlan = ST.outages.some(o => o.addr === h.addr && o.status === "planned");
+    const dot = hasAct ? "#ef4444" : (hasPlan ? "#38bdf8" : "#22c55e");
+    return '<button type="button" class="btn sm sec" style="display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:5px 10px;font-size:12px" onclick="go(\'house\',\'' + esc(h.id) + '\')">' +
+      '<span style="width:7px;height:7px;border-radius:50%;background:' + dot + ';display:inline-block"></span>' + esc(h.addr) + '</button>';
+  }).join("");
+
+  const recentHtml = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">' +
+    '<div class="sub" style="font-size:11.5px;margin-bottom:5px">🕒 Недавно смотрели:</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + chips + '</div></div>';
+
+  html = html.replace(/(Поиск дома во Владивостоке[\s\S]*?<\/div>)/, '$1' + recentHtml);
+  return html;
+};
+
+render();
 
 </script>
 </body>
