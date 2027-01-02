@@ -19,21 +19,21 @@ body.dark{
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.42;padding-bottom:78px}
-a{color:var(--accent);text-decoration:none}
-.hdr{position:sticky;top:0;z-index:40;background:var(--card);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.logo{font-weight:800;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:6px;cursor:pointer}
-.logo span{color:var(--accent)}
-.hdr-sub{font-size:11px;color:var(--sub);display:block;font-weight:500}
-.hdr-btns{display:flex;gap:6px;align-items:center}
-.ibtn{border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:10px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
-.ibtn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
-.wrap{max-width:760px;margin:0 auto;padding:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
-.ctitle{font-size:16px;font-weight:800;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.sub{color:var(--sub);font-size:12px}
-.search-box{position:relative;margin-bottom:12px}
-.inp{width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:14px;outline:none}
-.inp:focus{border-color:var(--accent)}
+a { color : var ( --accent ) ; text-decoration : none }
+.hdr { position​ position : sticky ; top : 0 ; z-index : 40 ; background : var ( --card ) ; border-bottom : 1px solid var ( -- line ) ; padding : 10px 14px ; display : flex ; align-items : center ; justify - content : space - between ; gap : 8px }   
+.logo { font -weight : 800 ; font -size : 15px ; letter -spacing : .2px ; display : flex ; align -items : center ; gap : 6px ; cursor : pointer }
+.logo span { color : var ( --accent ) }​ 
+.hdr -sub { font-size : 11 px ; color : var ( --sub ) ; display : block ; font-weight : 500 }
+.hdr -btns { display : flex ; gap : 6px ; align - items : center }
+. ibtn { граница border : 1px solid var ( --line ) ; background : var ( --chip ) ; color : var ( -- text ) ; border -radius : 10px ; padding : 6px 10px ; font-size : 12px ; font - weight : 600 ; cursor : pointer ; display : inline- flex ; align - items : center ; gap : 4px }   
+.ibtn.pri { background : var ( -- accent ) ; color : #fff; border - color : var ( -- accent ) }
+.wrap { max- width : 760 px ; margin : 0 auto ; padding : 12 px } 
+.card { background : var ( --card ) ; border : 1px solid var ( -- line ) ; border - radius : 14px ; padding : 14px ; margin-bottom : 12px ; box - shadow : var ( -- shadow ) }  
+.ctitle { font -size : 16 px ; font-weight : 800 ; margin : 0 0 8 px ; display : flex ; align-items : center ; justify-content : space-between ; gap : 8 px }  
+.sub { color : var ( --sub ) ; font - size : 12px }
+.search -box { position : relative ; margin - bottom : 12px }
+.inp { width:100%;padding:11px 13px;border-radius:11px;border:1px solid var ( --line);background:var(--card);color:var(--text);font-size:14px;outline:none}:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}inp:focus{border-color:var(--accent)}
 .sdrop{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:260px;overflow-y:auto;z-index:50;display:none}
 .sitem{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;align-items:center}
 .sitem:last-child{border-bottom:none}
@@ -3331,6 +3331,21 @@ paintProfile = function() {
 };
 
 loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
+function ensureDevAccRow() {
+  if (!ST.me || ST.me.login !== "@Developer" || ST.page !== "profile") return;
+  if (document.getElementById("dev-acc-row")) return;
+  const rows = document.querySelectorAll("#app .card:first-child .sw-row");
+  if (rows.length) {
+    const div = document.createElement("div");
+    div.id = "dev-acc-row";
+    div.className = "sw-row";
+    div.innerHTML = '<span>👥 Аккаунты на сайте:</span><button type="button" class="btn sm pri" onclick="openAllAccountsModal()">Открыть список (' + (ST.usersList ? ST.usersList.length : 0) + ')</button>';
+    rows[rows.length - 1].after(div);
+  }
+}
+const _origRenderAccRow = render;
+render = function() { _origRenderAccRow(); ensureDevAccRow(); };
+ensureDevAccRow();
 
 </script>
 </body>
