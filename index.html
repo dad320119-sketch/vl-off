@@ -4522,6 +4522,25 @@ paintHouse = function(hid) {
 };
 
 render();
+function isRealUkOrg(name) {
+  const s = String(name || "").trim();
+  if (!s || s === "—" || s === "-") return false;
+  const low = s.toLowerCase();
+  if (/впэс|водоканал|дгк|примтепло|оборонэнерго|дрск|аварийная служба|система мониторинга/.test(low)) return false;
+  if ((ST.uks || []).some(u => u.name && u.name.toLowerCase() === low)) return true;
+  return /управляющ|\bук\b|«ук|"ук|\bтсж\b|\bжск\b/.test(low);
+}
+
+const _origPaintHouseUkFilter = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseUkFilter(hid);
+  html = html.replace(/<span class="ulink" style="font-size:12px" onclick="openUkCard\('([^']+)'\)">([^<]+)<\/span>/g, (m, uArg, uTxt) => {
+    return isRealUkOrg(uTxt) ? m : '<span class="sub">' + uTxt + '</span>';
+  });
+  return html;
+};
+
+render();
 
 </script>
 </body>
