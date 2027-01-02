@@ -3343,6 +3343,34 @@ new MutationObserver(() => {
     rows[rows.length - 1].after(div);
   }
 }).observe(document.getElementById("app"), { childList: true });
+(function fixSmoothSyncAndScroll() {
+  const st = document.createElement("style");
+  st.textContent = `
+    #app > .card { animation: none !important; }
+    #app.tau-anim > .card { animation: tauFadeUp .24s cubic-bezier(.22,1,.36,1) both !important; }
+    #app.tau-anim > .card:nth-child(2) { animation-delay: .03s !important; }
+    #app.tau-anim > .card:nth-child(3) { animation-delay: .06s !important; }
+  `;
+  document.head.appendChild(st);
+
+  const _origGoAnim = go;
+  go = function(page, arg) {
+    _origGoAnim(page, arg);
+    const app = document.getElementById("app");
+    if (app) {
+      app.classList.remove("tau-anim");
+      void app.offsetWidth;
+      app.classList.add("tau-anim");
+    }
+  };
+
+  const _origRenderKeepScroll = render;
+  render = function() {
+    const keepY = window.scrollY;
+    _origRenderKeepScroll();
+    if (keepY > 0) window.scrollTo(0, keepY);
+  };
+})();
 
 </script>
 </body>
