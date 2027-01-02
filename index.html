@@ -3274,6 +3274,20 @@ paintProfile = function() {
 };
 
 loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
+const _origPaintProfileDispRow = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileDispRow();
+  if (ST.me && ST.me.login === "@Developer" && !html.includes("openAllAccountsModal")) {
+    const rowHtml = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">' +
+      '<span>👥 Аккаунты на сайте:</span>' +
+      '<button type="button" class="btn sm pri" onclick="openAllAccountsModal()">Открыть список (' + ST.usersList.length + ')</button>' +
+    '</div>';
+    html = html.replace(/(Сезон отопления:[\s\S]*?<\/div>)/, '$1' + rowHtml);
+  }
+  return html;
+};
+
+loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
 
 </script>
 </body>
