@@ -4147,6 +4147,82 @@ paintProfile = function() {
 };
 
 render();
+ST.topDays = ST.topDays || 2;
+
+function isRealOutageForTop(o) {
+  const oid = String(o.id || "");
+  if (oid.startsWith("O_REAL_")) {
+    const rsn = String(o.reason || "");
+    const isTmpl = [
+      "Аварийное отключение электроснабжения",
+      "Аварийно-восстановительные работы на сетях ХВС",
+      "Ремонтные работы на теплотрассе ГВС",
+      "Ремонтно-восстановительные работы на теплосетях"
+    ].includes(rsn);
+    const sMs = new Date(o.started_at || 0).getTime();
+    const eMs = new Date(o.end_at || 0).getTime();
+    const isUnk = o.unknown_end || !o.end_at || o.end_at === "1970-01-01T00:00:00.000Z" || Number(o.end_at) === 0;
+    if (isTmpl && (isUnk || (sMs > 0 && eMs > 0 && (eMs - sMs) < 15 * 60000))) return false;
+  }
+  return true;
+}
+
+buildTop10CardHtml = function() {
+  const days = ST.topDays === 30 ? 30 : 2;
+  const cutoff = Date.now() - days * 86400000;
+  const recent = ST.outages.filter(o => {
+    if (!isRealOutageForTop(o)) return false;
+    const ts = new Date(o.started_at || 0).getTime();
+    return ts >= cutoff || o.status === "active";
+  });
+
+  const hMap = new Map();
+  const ukMap = new Map();
+
+  recent.forEach(o => {
+    const addr = String(o.addr || "").trim();
+    if (!addr) return;
+    const hObj = ST.houses.find(x => x.addr === addr);
+    if (!hMap.has(addr)) hMap.set(addr, { id: hObj ? hObj.id : "", addr, dist: (hObj && hObj.district) || o.district || "", cnt: 0 });
+    hMap.get(addr).cnt++;
+
+    const ukName = (hObj && hObj.uk && hObj.uk !== "—" && hObj.uk !== "УК г. Владивостока") ? hObj.uk : (getOrgGroupLabel(o.org) === "Управляющие организации" ? o.org : "");
+    if (ukName && ukName !== "—" && ukName !== "-") {
+      if (!ukMap.has(ukName)) ukMap.set(ukName, { name: ukName, cnt: 0, addrs: new Set() });
+      ukMap.get(ukName).cnt++;
+      ukMap.get(ukName).addrs.add(addr);
+    }
+  });
+
+  const topHouses = Array.from(hMap.values()).sort((a, b) => b.cnt - a.cnt).slice(0, 10);
+  const topUks = Array.from(ukMap.values()).sort((a, b) => b.cnt - a.cnt).slice(0, 10);
+
+  const L = ['<div class="card"><div class="ctitle" style="flex-wrap:wrap"><span>🏆 Топ-10 по отключениям</span><div style="display:flex;gap:6px;flex-wrap:wrap">'];
+  L.push('<div class="tabs" style="margin:0"><button type="button" class="tab ' + (days === 2 ? "act" : "") + '" onclick="ST.topDays=2;render()">2 дня</button><button type="button" class="tab ' + (days === 30 ? "act" : "") + '" onclick="ST.topDays=30;render()">30 дней</button></div>');
+  L.push('<div class="tabs" style="margin:0"><button type="button" class="tab ' + (ST.topTab === "houses" ? "act" : "") + '" onclick="ST.topTab=\'houses\';render()">Дома</button><button type="button" class="tab ' + (ST.topTab === "uks" ? "act" : "") + '" onclick="ST.topTab=\'uks\';render()">УК</button></div></div></div>');
+
+  if (ST.topTab === "houses") {
+    if (!topHouses.length) L.push('<div class="sub">Реальных отключений за выбранный период нет</div>');
+    topHouses.forEach((item, idx) => {
+      const link = item.id ? '<span class="ulink" onclick="go(\'house\',\'' + esc(item.id) + '\')">' + esc(item.addr) + '</span>' : '<b>' + esc(item.addr) + '</b>';
+      L.push('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px">' +
+        '<div><span class="sub" style="margin-right:6px">' + (idx + 1) + '.</span>' + link + '<div class="sub" style="margin-left:18px">' + esc(item.dist) + '</div></div>' +
+        '<span class="pill ' + (item.cnt >= 4 ? "bad" : "warn") + '">' + item.cnt + ' откл.</span></div>');
+    });
+  } else {
+    if (!topUks.length) L.push('<div class="sub">Данных по УК за выбранный период пока нет</div>');
+    topUks.forEach((item, idx) => {
+      L.push('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px">' +
+        '<div><span class="sub" style="margin-right:6px">' + (idx + 1) + '.</span><span class="ulink" onclick="openUkCard(\'' + esc(item.name) + '\')">' + esc(item.name) + '</span>' +
+        '<div class="sub" style="margin-left:18px">Затронуто домов: ' + item.addrs.size + '</div></div>' +
+        '<span class="pill ' + (item.cnt >= 8 ? "bad" : "warn") + '">' + item.cnt + ' откл.</span></div>');
+    });
+  }
+  L.push('</div>');
+  return L.join("");
+};
+
+render();
 
 </script>
 </body>
