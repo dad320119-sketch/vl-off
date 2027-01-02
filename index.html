@@ -4570,6 +4570,23 @@ paintUk = function(ukKey) {
 };
 
 render();
+const _origCheckAlertOnce = checkMyHousesAlert;
+checkMyHousesAlert = function() {
+  if (!ST.houses.length || !ST.outages.length) return;
+  let seenCounts = {};
+  try { seenCounts = JSON.parse(localStorage.getItem("vl_alert_seen") || "{}"); } catch (e) {}
+
+  const watchedIds = Array.from(new Set([ST.myHouseId, ...(ST.subHouses || [])].filter(Boolean)));
+  const watchedAddrs = new Set(watchedIds.map(id => ST.houses.find(h => h.id === id)?.addr).filter(Boolean));
+  const hits = ST.outages.filter(o => o.status === "active" && watchedAddrs.has(o.addr));
+
+  if (!hits.length || hits.every(o => (seenCounts[o.id] || 0) >= 2)) {
+    const b = document.getElementById("tau-my-alert");
+    if (b) b.remove();
+    return;
+  }
+  _origCheckAlertOnce();
+};
 
 </script>
 </body>
