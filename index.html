@@ -3288,6 +3288,49 @@ paintProfile = function() {
 };
 
 loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
+doLogin = async function() {
+  const raw = (document.getElementById("lg-in")?.value || "").trim();
+  const pw = (document.getElementById("pw-in")?.value || "").trim();
+  if (!raw || !pw) return alert("Введите логин и пароль!");
+  const login = raw.startsWith("@") ? raw : ("@" + raw);
+  await loadCloudUsers();
+
+  if (login.toLowerCase() === "@developer") {
+    const realDevPass = String(ST.cfg.devPass || "dev2025vl");
+    if (pw !== realDevPass) return alert("❌ Неверный пароль диспетчерской @Developer!");
+    ST.me = { login: "@Developer", pass: realDevPass, role: "admin" };
+    localStorage.setItem("vl_me", JSON.stringify(ST.me));
+    render();
+    return;
+  }
+
+  const key = cleanKey(login.toLowerCase());
+  const existing = ST.usersList.find(u => u.login.toLowerCase() === login.toLowerCase());
+  if (existing) {
+    if (String(existing.pass) !== pw) return alert("❌ Неверный пароль от аккаунта " + login + "!");
+    ST.me = existing;
+  } else {
+    const newUser = { id: key, login, pass: pw, created_at: new Date().toISOString() };
+    await fbPut("vl_users/" + key, newUser);
+    ST.usersList.push(newUser);
+    ST.me = newUser;
+    alert("✅ Аккаунт " + login + " зарегистрирован и сохранён в базу!");
+  }
+  localStorage.setItem("vl_me", JSON.stringify(ST.me));
+  render();
+};
+
+const _origPaintProfileExact = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileExact();
+  if (ST.me && ST.me.login === "@Developer" && !html.includes("openAllAccountsModal")) {
+    const accRow = '<div class="sw-row"><span>👥 Аккаунты на сайте:</span><button type="button" class="btn sm pri" onclick="openAllAccountsModal()">Открыть список (' + (ST.usersList ? ST.usersList.length : 0) + ')</button></div>';
+    html = html.replace('❄️ Убрать (Лето)</button></div></div>', '❄️ Убрать (Лето)</button></div></div>' + accRow);
+  }
+  return html;
+};
+
+loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
 
 </script>
 </body>
