@@ -4484,6 +4484,44 @@ paintHome = function() {
 };
 
 render();
+const _origPaintHousePlannedRes = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHousePlannedRes(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  const actOut = ST.outages.filter(o => o.addr === h.addr && o.status === "active");
+  const planOut = ST.outages.filter(o => o.addr === h.addr && o.status === "planned");
+
+  ["cold", "hot", "el", "heat"].forEach(k => {
+    if (actOut.some(o => o.kind === k)) return;
+    const p = planOut.find(o => o.kind === k);
+    if (!p) return;
+
+    const isUnk = p.unknown_end || !p.end_at || p.end_at === "1970-01-01T00:00:00.000Z" || Number(p.end_at) === 0;
+    const timeStr = isUnk ? ("с " + fmtShortRu(p.started_at)) : ("с " + fmtShortRu(p.started_at) + " по " + fmtShortRu(p.end_at));
+    const stIn = fmtStartInRu(p.started_at);
+    const rsnTxt = String(p.reason || "Плановые работы").trim();
+    const orgTxt = String(p.org || "").trim();
+
+    const orgLine = (orgTxt && orgTxt !== "—" && orgTxt !== "-")
+      ? ('<div style="margin-top:2px"><span class="ulink" style="font-size:12px" onclick="openUkCard(\'' + esc(orgTxt) + '\')">' + esc(orgTxt) + '</span></div>')
+      : "";
+
+    const planBlock = '<div style="font-size:13px;margin-top:4px">' +
+      '<div style="color:var(--plan);font-weight:600">не будет ' + timeStr + (stIn ? ' <span class="sub" style="font-weight:400">(' + stIn + ')</span>' : '') + '</div>' +
+      '<div style="margin-top:2px">' + esc(rsnTxt) + ' (<span class="ulink" onclick="go(\'req\',\'' + esc(p.req_num) + '\')">' + esc(p.req_num) + '</span>)</div>' +
+      orgLine + '</div>';
+
+    const target = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div><div class="sub" style="margin-top:2px">Подаётся в штатном режиме</div>';
+    const repl = '<div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div>' + planBlock;
+    html = html.replace(target, repl);
+  });
+
+  return html;
+};
+
+render();
 
 </script>
 </body>
