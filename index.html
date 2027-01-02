@@ -3742,6 +3742,17 @@ paintHome = function() {
 };
 
 render();
+const _origPaintHomeChartFix = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeChartFix();
+  html = html.replace(
+    /<div class="card"><div class="ctitle"><span>📈 Динамика отключений[\s\S]*?<\/div><div class="card">/,
+    '<div class="card">' + buildVlChartHtml(false) + '</div><div class="card">'
+  );
+  return html;
+};
+
+render();
 
 </script>
 </body>
