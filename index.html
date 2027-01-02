@@ -3672,9 +3672,12 @@ paintOverviewTable = function() {
     '<span style="cursor:pointer;' + (ST.subTab === "today" ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="toggleSummaryDateMenu(event)">' + btnTitle + '</span>' +
     dropHtml + '</span>';
 
-  html = html.replace(/<span style="cursor:pointer;[^"]*" onclick="ST\.subTab='today';render\(\)">сегодня \([^<]+\)<\/span>/, triggerHtml);
-  html = html.replace(/<input type="date"[^>]+>/, "");
+    const oldSpan = '<span style="cursor:pointer;' + (ST.subTab === "today" ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.subTab=\'today\';render()">сегодня (' + fullDateLbl + ')</span>';
+  html = html.replace(oldSpan, triggerHtml);
+  html = html.replace('<input type="date" class="inp" style="margin-bottom:12px" value="' + esc(ST.selDate) + '" onchange="ST.selDate=this.value;render()">', "");
   return html;
+};
+
 };
 
 document.addEventListener("click", () => {
