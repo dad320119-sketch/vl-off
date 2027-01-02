@@ -681,7 +681,118 @@ def sync_house_passports(total_limit=25):
         fb_upsert("vl_uks", updated_uks)
     print(f"Passports synced: {len(updated_hs)} houses, {len(updated_uks)} UKs.")
 
+def resolve_vl_bid_direct(pg, raw_addr):
+    clean = re.sub(r"\b(?:ул|пр-кт|пер|б-р|ш|наб|пл)\.\s*", "", str(raw_addr or ""), flags=re.I).strip()
+    parts = clean.rsplit(" ", 1)
+    q_comma = f"{parts[0]}, {parts[1]}" if len(parts) == 2 else clean
+
+    for q in (q_comma, clean):
+        try:
+            url = f"{BASE_VL}/off/search-buildings?query={urllib.parse.quote(q)}"
+            resp = pg.request.get(url, timeout=15000)
+            if resp.ok:
+                d = resp.json()
+                if isinstance(d, list) and d and isinstance(d[0], dict) and d[0].get("id"):
+                    return str(d[0]["id"])
+                if isinstance(d, dict):
+                    b = d.get("buildings") or d
+                    if isinstance(b, dict) and b:
+                        first = next(iter(b.values()))
+                        if isinstance(first, dict) and first.get("id"):
+                            return str(first["id"])
+        except Exception:
+            pass
+    return ""
+
+def fix_remaining_passports():
+    hs_all = fb_get_list("vl_houses")
+    uks_all = fb_get_list("vl_uks")
+    uk_by_id = {str(u.get("id") or ""): u for u in uks_all if u.get("id")}
+    unloaded = [h for h in hs_all if not h.get("info_loaded") or (str(h.get("id") or "").startswith("H_MAN_") and not h.get("area"))]
+    if not unloaded:
+        return
+
+    updated_hs = []
+    updated_uks = []
+    with sync_playwright() as p:
+        br = p.chromium.launch(headless=True)
+        pg = br.new_page()
+        for h in unloaded[:25]:
+            try:
+                hid = str(h.get("id") or "")
+                m = re.search(r"HC_REAL_(\d+)", hid)
+                b_id = str(h.get("vl_bid") or "") or (m.group(1) if m else "")
+                if not b_id:
+                    b_id = resolve_vl_bid_direct(pg, h.get("addr"))
+
+                patch = {"info_loaded": True}
+                if b_id:
+                    patch["vl_bid"] = b_id
+                    pg.goto(f"{BASE_VL}/off/b/info/{b_id}", wait_until="domcontentloaded", timeout=20000)
+                    pg.wait_for_timeout(800)
+                    txt = pg.evaluate("() => document.body.innerText || ''")
+                    uk_href = pg.evaluate("() => { const a = document.querySelector('a[href*=\"management-company/\"]'); return a ? a.getAttribute('href') : ''; }")
+
+                    m_zip = re.search(r"Почтовый индекс\s+(\d{6})", txt)
+                    if m_zip: patch["zip"] = m_zip.group(1)
+                    m_yr = re.search(r"Ввод в эксплуатацию\s+(\d{4})", txt)
+                    if m_yr: patch["year"] = m_yr.group(1)
+                    m_mat = re.search(r"Материал стен\s+([^\n]+)", txt)
+                    if m_mat: patch["material"] = m_mat.group(1).strip()
+                    m_fl = re.search(r"Количество этажей\s+(\d+)", txt)
+                    if m_fl: patch["floors"] = m_fl.group(1)
+                    m_ent = re.search(r"Количество подъездов\s+(\d+)", txt)
+                    if m_ent: patch["entrances"] = m_ent.group(1)
+                    m_area = re.search(r"Общая площадь МКД[^\n]*?([\d.,]+)", txt)
+                    if m_area: patch["area"] = m_area.group(1).strip()
+                    m_rarea = re.search(r"Площадь помещений МКД[^\n]*?([\d.,]+)", txt)
+                    if m_rarea: patch["rooms_area"] = m_rarea.group(1).strip()
+                    m_uk = re.search(r"Управляющая компания\s+([^\n]+)", txt)
+                    if m_uk: patch["uk"] = m_uk.group(1).strip()
+                    m_heat = re.search(r"Центральное отопление\s+(подключено|не подключено)", txt, re.I)
+                    if m_heat: patch["has_heat"] = m_heat.group(1).lower()
+                    m_hot = re.search(r"Горячее водоснабжение\s+(подключено|не подключено)", txt, re.I)
+                    if m_hot: patch["has_hot"] = m_hot.group(1).lower()
+                    m_cold = re.search(r"Холодное водоснабжение\s+(подключено|не подключено)", txt, re.I)
+                    if m_cold: patch["has_cold"] = m_cold.group(1).lower()
+
+                    m_ukid = re.search(r"management-company/(\d+)", uk_href or "")
+                    uk_id = f"UK_{m_ukid.group(1)}" if m_ukid else ""
+                    if uk_id:
+                        patch["uk_id"] = uk_id
+                        if uk_id not in uk_by_id:
+                            full_uk_url = uk_href if uk_href.startswith("http") else (BASE_VL + (uk_href if uk_href.startswith("/") else "/off/" + uk_href))
+                            pg.goto(full_uk_url, wait_until="domcontentloaded", timeout=20000)
+                            pg.wait_for_timeout(800)
+                            utxt = pg.evaluate("() => document.body.innerText || ''")
+                            uk_name = patch.get("uk") or h.get("uk") or "Управляющая организация"
+                            m_dir = re.search(r"руководитель\s+([^\n]+)", utxt, re.I)
+                            m_adr = re.search(r"адрес\s+([^\n]+)", utxt, re.I)
+                            m_wrk = re.search(r"время работы\s+([\s\S]*?)(?=\n(?:контакты|e-mail|сайт|что-то добавить|обслуживает))", utxt, re.I)
+                            m_cnt = re.search(r"контакты\s+([\s\S]*?)(?=\n(?:e-mail|сайт|что-то добавить|обслуживает))", utxt, re.I)
+                            uk_obj = {
+                                "id": uk_id,
+                                "name": uk_name,
+                                "director": m_dir.group(1).strip() if m_dir else "—",
+                                "address": m_adr.group(1).strip() if m_adr else "—",
+                                "hours": re.sub(r"\n+", "\n", m_wrk.group(1)).strip() if m_wrk else "—",
+                                "contacts": re.sub(r"\n+", "\n", m_cnt.group(1)).strip() if m_cnt else (h.get("uk_phone") or "—")
+                            }
+                            uk_by_id[uk_id] = uk_obj
+                            updated_uks.append(uk_obj)
+
+                h.update(patch)
+                updated_hs.append(h)
+            except Exception:
+                pass
+        br.close()
+
+    if updated_hs:
+        fb_upsert("vl_houses", updated_hs)
+    if updated_uks:
+        fb_upsert("vl_uks", updated_uks)
+    print(f"Direct fixed: {len(updated_hs)} houses.")
+
 if __name__ == "__main__":
     main()
-    sync_house_passports(25)
-
+    fix_remaining_passports()
