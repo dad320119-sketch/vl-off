@@ -4541,6 +4541,27 @@ paintHouse = function(hid) {
 };
 
 render();
+const _origPaintHouseNotConnSmart = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseNotConnSmart(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (!h) return html;
+
+  const actOut = ST.outages.filter(o => o.addr === h.addr && o.status === "active");
+  const planOut = ST.outages.filter(o => o.addr === h.addr && o.status === "planned");
+
+  [["cold", h.has_cold], ["hot", h.has_hot], ["heat", h.has_heat]].forEach(([k, val]) => {
+    if (!String(val || "").toLowerCase().includes("не подключ")) return;
+    if (actOut.some(o => o.kind === k) || planOut.some(o => o.kind === k)) return;
+
+    const emptyRow = '<div class="sw-row" style="display:block"><div style="font-weight:700">' + RES[k].ico + ' ' + RES[k].name + '</div><div class="sub" style="margin-top:2px">Подаётся в штатном режиме</div></div>';
+    html = html.replace(emptyRow, "");
+  });
+
+  return html;
+};
+
+render();
 
 </script>
 </body>
