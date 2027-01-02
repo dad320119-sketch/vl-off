@@ -4670,6 +4670,96 @@ async function detachHouseFromUk(hid, ukId) {
   renderUkModalHouses(ukId, curName);
   render();
 }
+function trackRecentHouse(hid) {
+  if (!hid) return;
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem("vl_recent_houses") || "[]"); } catch (e) {}
+  arr = [hid, ...arr.filter(x => x !== hid)].slice(0, 12);
+  localStorage.setItem("vl_recent_houses", JSON.stringify(arr));
+}
+
+const _origGoRecent = go;
+go = function(page, param) {
+  if (page === "house" && param) trackRecentHouse(param);
+  _origGoRecent(page, param);
+};
+
+const _origPaintHomeRecent = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeRecent();
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem("vl_recent_houses") || "[]"); } catch (e) {}
+  const valid = arr.map(id => ST.houses.find(h => h.id === id)).filter(Boolean);
+
+  if (valid.length) {
+    const pool = [...valid];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const picked = pool.slice(0, 4);
+    const chips = picked.map(h => {
+      const hasAct = ST.outages.some(o => o.addr === h.addr && o.status === "active");
+      const hasPlan = ST.outages.some(o => o.addr === h.addr && o.status === "planned");
+      const dot = hasAct ? "#ef4444" : (hasPlan ? "#38bdf8" : "#22c55e");
+      return '<button type="button" class="btn sm sec" style="display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:5px 10px;font-size:12px" onclick="go(\'house\',\'' + esc(h.id) + '\')">' +
+        '<span style="width:7px;height:7px;border-radius:50%;background:' + dot + ';display:inline-block"></span>' + esc(h.addr) + '</button>';
+    }).join("");
+
+    const recentHtml = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">' +
+      '<div class="sub" style="font-size:11.5px;margin-bottom:5px">🕒 Недавно смотрели:</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">' + chips + '</div></div>';
+
+    html = html.replace('id="home-search-res"></div>', 'id="home-search-res"></div>' + recentHtml);
+  }
+  return html;
+};
+
+const _origPaintHouseNote = paintHouse;
+paintHouse = function(hid) {
+  let html = _origPaintHouseNote(hid);
+  const h = ST.houses.find(x => x.id === hid) || ST.houses[0];
+  if (h && h.dev_note && String(h.dev_note).trim()) {
+    const noteBox = '<div style="margin-top:10px;padding:9px 11px;border-radius:10px;background:rgba(56,189,248,.1);border-left:3px solid var(--plan);font-size:13px">' +
+      '<div style="font-weight:700;color:var(--plan);margin-bottom:2px">📌 Примечание диспетчера</div>' +
+      '<div>' + esc(h.dev_note) + '</div></div>';
+    html = html.replace('</div><div class="card"><div class="ctitle"><span>📜 История отключений', noteBox + '</div><div class="card"><div class="ctitle"><span>📜 История отключений');
+  }
+  return html;
+};
+
+async function saveHouseNoteField(hid) {
+  const inp = document.getElementById("ed-h-note");
+  if (!inp) return;
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  h.dev_note = inp.value.trim();
+  await fbPatch("vl_houses/" + cleanKey(h.id), { dev_note: h.dev_note });
+}
+
+new MutationObserver(() => {
+  const modal = document.getElementById("tau-modal");
+  if (!modal || modal.style.display === "none" || document.getElementById("ed-h-note")) return;
+  const saveBtn = Array.from(modal.querySelectorAll("button")).find(b => (b.getAttribute("onclick") || "").includes("saveHouseEditModal"));
+  if (!saveBtn) return;
+
+  const m = (saveBtn.getAttribute("onclick") || "").match(/saveHouseEditModal\('([^']+)'\)/);
+  if (!m) return;
+  const hid = m[1];
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+
+  const wrap = document.createElement("div");
+  wrap.style.marginBottom = "10px";
+  wrap.innerHTML = '<div class="sub" style="margin-bottom:3px">📌 Примечание диспетчера (видно жильцам)</div>' +
+    '<textarea class="inp" id="ed-h-note" rows="2" placeholder="Например: Подвоз воды у 2-го подъезда...">' + esc(h.dev_note || "") + '</textarea>';
+  saveBtn.parentElement.before(wrap);
+
+  const origOnclick = saveBtn.getAttribute("onclick");
+  saveBtn.setAttribute("onclick", "saveHouseNoteField('" + hid + "');" + origOnclick);
+}).observe(document.body, { childList: true, subtree: true, attributes: true });
+
+render();
 
 </script>
 </body>
