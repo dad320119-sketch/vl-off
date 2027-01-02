@@ -3611,6 +3611,137 @@ paintHome = function() {
 };
 
 render();
+ST.chartSpan = ST.chartSpan || "24h";
+ST.chartTipIdx = -1;
+
+function buildVlChartHtml(withNavHeader) {
+  const is60m = ST.chartSpan === "60m";
+  const slots = is60m ? 30 : 24;
+  const stepMs = is60m ? 2 * 60000 : 3600000;
+  const now = Date.now();
+
+  const cols = [];
+  for (let i = slots - 1; i >= 0; i--) {
+    const tEnd = now - i * stepMs;
+    const tStart = tEnd - stepMs;
+    const d = new Date(tEnd);
+    const lbl = d.toLocaleTimeString("ru-RU", { timeZone: "Asia/Vladivostok", hour: "2-digit", minute: "2-digit" });
+
+    const inSlot = ST.outages.filter(o => {
+      const st = Number(o.started_at) || 0;
+      const en = Number(o.end_at) || 0;
+      if (o.status === "active" && st <= tEnd) return true;
+      return st > 0 && st <= tEnd && (en === 0 || en >= tStart);
+    });
+
+    const cnt = { cold: 0, hot: 0, el: 0, heat: 0 };
+    inSlot.forEach(o => { const k = normKind(o.kind); if (cnt[k] !== undefined) cnt[k]++; });
+    const tot = cnt.cold + cnt.hot + cnt.el + cnt.heat;
+    const mainK = tot === 0 ? "none" : Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+    cols.push({ lbl, cnt, tot, mainK });
+  }
+
+  const maxTot = Math.max(1, ...cols.map(c => c.tot));
+  const kCol = { cold: "#2b90d9", hot: "#f26430", el: "#8b6ce8", heat: "#f59e0b", none: "var(--line)" };
+
+  const barsHtml = cols.map((c, idx) => {
+    const hPx = c.tot > 0 ? Math.max(10, Math.round((c.tot / maxTot) * 44)) : 4;
+    const isSel = ST.chartTipIdx === idx;
+    const tip = isSel
+      ? '<div onclick="event.stopPropagation()" style="position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:30;background:var(--card);border:1.5px solid #2b90d9;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.4;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18)">' +
+        '<div style="color:var(--sub);font-weight:700;margin-bottom:2px">' + c.lbl + '</div>' +
+        '<div><b style="color:#2b90d9">•</b> ХВС: <b>' + c.cnt.cold + '</b></div>' +
+        '<div><b style="color:#f26430">•</b> ГВС: <b>' + c.cnt.hot + '</b></div>' +
+        '<div><b style="color:#8b6ce8">•</b> ЭЛ: <b>' + c.cnt.el + '</b></div>' +
+        '<div><b style="color:#f59e0b">•</b> ЦО: <b>' + c.cnt.heat + '</b></div></div>'
+      : '';
+    return '<div onclick="ST.chartTipIdx=(ST.chartTipIdx===' + idx + '?-1:' + idx + ');render()" style="position:relative;flex:1;height:48px;display:flex;align-items:flex-end;justify-content:center;cursor:pointer">' +
+      tip + '<div style="width:4px;height:' + hPx + 'px;border-radius:2px;background:' + kCol[c.mainK] + ';opacity:' + (isSel ? "1" : ".88") + '"></div></div>';
+  }).join("");
+
+  const topNav = withNavHeader
+    ? '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:13px">' +
+      '<span class="ulink" onclick="go(\'home\')">← на главную</span>' +
+      '<span style="cursor:pointer;' + (!is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'24h\';ST.chartTipIdx=-1;render()">24 часа</span>' +
+      '<span style="color:var(--line)">|</span>' +
+      '<span style="cursor:pointer;' + (is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'60m\';ST.chartTipIdx=-1;render()">60 минут</span></div>'
+    : '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+      '<span style="font-weight:800;font-size:15px">Динамика отключений</span>' +
+      '<div style="font-size:12px;display:flex;gap:8px">' +
+      '<span style="cursor:pointer;' + (!is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'24h\';ST.chartTipIdx=-1;render()">24 часа</span>' +
+      '<span style="color:var(--line)">|</span>' +
+      '<span style="cursor:pointer;' + (is60m ? "font-weight:800;color:var(--text)" : "color:var(--accent)") + '" onclick="ST.chartSpan=\'60m\';ST.chartTipIdx=-1;render()">60 минут</span></div></div>';
+
+  return topNav + '<div style="display:flex;align-items:flex-end;gap:2px;padding-top:46px;position:relative">' + barsHtml + '</div>';
+}
+
+function paintMapPage() {
+  const L = ['<div class="card" style="padding:10px">'];
+  L.push(buildVlChartHtml(true));
+  L.push('<div class="vl-map-wrap" id="vl-map-wrap" style="height:68vh;margin-top:8px">');
+  L.push('<div id="vl-map-box"></div>');
+  L.push('<div class="vl-map-tl">');
+  L.push('<button type="button" class="vl-map-pill" onclick="openSummary()">Сводка →</button>');
+  L.push('<label class="vl-map-pill" style="font-weight:500"><input type="checkbox" ' + (_vlAutoFocus ? 'checked' : '') + ' onchange="toggleVlAutoFocus(this)"> автофокус</label>');
+  L.push('</div>');
+  L.push('<div class="vl-map-tr">');
+  L.push('<button type="button" class="vl-map-pill" style="padding:6px 8px" onclick="toggleVlMapFull()" title="На весь экран">⛶</button>');
+  L.push('<div class="vl-map-zbox">');
+  L.push('<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomIn()">+</button>');
+  L.push('<button type="button" class="vl-map-zbtn" onclick="if(_vlMap)_vlMap.zoomOut()">−</button>');
+  L.push('<button type="button" class="vl-map-zbtn" style="font-size:12px" onclick="if(_vlMap)_vlMap.setView(new Array(43.1180,131.8950),11)">▲</button>');
+  L.push('</div></div>');
+  L.push('<div class="vl-map-leg">');
+  L.push('<span><b style="color:#2b90d9">●</b> Холодная вода</span>');
+  L.push('<span><b style="color:#f26430">●</b> Горячая вода</span>');
+  L.push('<span><b style="color:#8b6ce8">●</b> Электричество</span>');
+  L.push('<span><b style="color:#f59e0b">●</b> Отопление</span>');
+  L.push('</div></div></div>');
+  setTimeout(mountVlMap, 60);
+  return L.join("");
+}
+
+const _origRenderMapRoute = render;
+render = function() {
+  if (ST.page === "map") {
+    const hu = document.getElementById("hdr-user");
+    if (hu) hu.textContent = ST.me ? ST.me.login : "Войти";
+    const app = document.getElementById("app");
+    if (app) app.innerHTML = paintMapPage();
+    return;
+  }
+  _origRenderMapRoute();
+};
+
+focusHouseOnMap = function(hid) {
+  const h = ST.houses.find(x => x.id === hid);
+  if (!h) return;
+  go("map");
+  setTimeout(async () => {
+    const latlng = await resolveHouseLatLng(h);
+    if (_vlMap && latlng) {
+      _vlMap.setView(latlng, 17);
+      L.popup().setLatLng(latlng).setContent('<b style="color:#181c24">' + esc(h.addr) + '</b>').openOn(_vlMap);
+    }
+  }, 220);
+};
+
+const _origPaintHomeChartAndMap = paintHome;
+paintHome = function() {
+  let html = _origPaintHomeChartAndMap();
+  const actCnt = new Set(ST.outages.filter(o => o.status === "active").map(o => o.addr)).size;
+  const mapPreviewCard = '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer" onclick="go(\'map\')">' +
+    '<div><div style="font-weight:800;font-size:15px">🗺️ Карта отключений Владивостока</div>' +
+    '<div class="sub" style="margin-top:2px">Активных домов на карте: <b>' + actCnt + '</b> · 24 часа / 60 минут</div></div>' +
+    '<button type="button" class="btn sm pri">Открыть →</button></div>';
+
+  html = html.replace(/<div class="card" style="padding:10px"><div class="vl-map-wrap[\s\S]*?<\/div><\/div><\/div>/, mapPreviewCard);
+  html = html.replace(/<div class="card"><div class="ctitle"><span>📈 Динамика отключений[\s\S]*?<\/div><div class="card"><div class="ctitle"><span>🏠 Мой дом/,
+    '<div class="card">' + buildVlChartHtml(false) + '</div><div class="card"><div class="ctitle"><span>🏠 Мой дом');
+  return html;
+};
+
+render();
 
 </script>
 </body>
