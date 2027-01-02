@@ -3226,6 +3226,17 @@ paintProfile = function() {
 };
 
 render();
+const _origPaintProfileBtnFix = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileBtnFix();
+  if (ST.me && ST.me.login === "@Developer" && !html.includes("openAllAccountsModal")) {
+    const btnHtml = '<button type="button" class="btn sm pri" onclick="openAllAccountsModal()">👥 Все аккаунты (' + ST.usersList.length + ')</button>';
+    html = html.replace(/(🌗 Тема: [^<]+<\/button>)/, '$1 ' + btnHtml);
+  }
+  return html;
+};
+
+loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
 
 </script>
 </body>
