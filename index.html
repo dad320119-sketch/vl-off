@@ -3237,6 +3237,43 @@ paintProfile = function() {
 };
 
 loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
+async function updateLivePing() {
+  const btn = document.getElementById("ping-btn") || Array.from(document.querySelectorAll("header button, .hdr button, button")).find(b => /Пинг|\d+\s*мс|офлайн/.test(b.textContent || ""));
+  if (!btn) return;
+  const t0 = performance.now();
+  try {
+    await fetch(_FB_ACC_URL + "/vl_cfg/ping.json?t=" + Date.now(), { cache: "no-store" });
+    const ms = Math.max(1, Math.round(performance.now() - t0));
+    const col = ms < 250 ? "#22c55e" : ms < 600 ? "#f59e0b" : "#ef4444";
+    btn.innerHTML = '📡 <b style="color:' + col + '">' + ms + ' мс</b>';
+  } catch (e) {
+    btn.innerHTML = '📡 <b style="color:#ef4444">офлайн</b>';
+  }
+}
+
+document.addEventListener("click", function(e) {
+  const btn = e.target.closest("button");
+  if (btn && /Пинг|\d+\s*мс|офлайн/.test(btn.textContent || "")) {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    updateLivePing();
+  }
+}, true);
+
+setInterval(updateLivePing, 5000);
+setTimeout(updateLivePing, 400);
+
+const _origPaintProfileRow = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileRow();
+  if (ST.me && ST.me.login === "@Developer" && !html.includes("openAllAccountsModal")) {
+    const accBtn = '<button type="button" class="btn sm pri" onclick="openAllAccountsModal()">👥 Все аккаунты (' + ST.usersList.length + ')</button>';
+    html = html.replace(/(Тема:\s*(?:Тёмная|Светлая)<\/button>)/, '$1 ' + accBtn);
+  }
+  return html;
+};
+
+loadCloudUsers().then(() => { if (ST.page === "profile") render(); });
 
 </script>
 </body>
