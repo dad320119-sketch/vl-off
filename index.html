@@ -3110,6 +3110,122 @@ paintUk = function(ukKey) {
   return _origPaintUkClean(ukKey).replace(/<div>\]<\/div>/g, "<div>—</div>");
 };
 render();
+ST.usersList = ST.usersList || [];
+const _FB_ACC_URL = "https://" + "playing-57d23-default-rtdb" + ".asia-southeast1.firebasedatabase.app";
+
+async function loadCloudUsers() {
+  try {
+    const r = await fetch(_FB_ACC_URL + "/vl_users.json");
+    const d = await r.json();
+    if (d && typeof d === "object") {
+      ST.usersList = Object.values(d).filter(x => x && x.login);
+    }
+    const rCfg = await fetch(_FB_ACC_URL + "/vl_cfg/devPass.json");
+    const dp = await rCfg.json();
+    if (dp) ST.cfg.devPass = String(dp);
+  } catch (e) {}
+}
+loadCloudUsers();
+
+doAuth = async function() {
+  const rawLogin = (document.getElementById("auth-log")?.value || "").trim();
+  const pass = (document.getElementById("auth-pas")?.value || "").trim();
+  const mode = document.getElementById("auth-mode")?.value || "login";
+  if (!rawLogin || !pass) return alert("Введите логин и пароль!");
+
+  const login = rawLogin.startsWith("@") ? rawLogin : ("@" + rawLogin);
+  await loadCloudUsers();
+
+  if (login.toLowerCase() === "@developer") {
+    const realDevPass = String(ST.cfg.devPass || "dev2025vl");
+    if (pass !== realDevPass) {
+      return alert("❌ Неверный пароль от диспетчерской @Developer!");
+    }
+    ST.me = { login: "@Developer", pass: realDevPass, role: "admin" };
+    localStorage.setItem("vl_me", JSON.stringify(ST.me));
+    const m = document.getElementById("auth-modal");
+    if (m) m.style.display = "none";
+    render();
+    return;
+  }
+
+  const key = cleanKey(login.toLowerCase());
+  const existing = ST.usersList.find(u => u.login.toLowerCase() === login.toLowerCase());
+
+  if (mode === "reg") {
+    if (existing) return alert("Этот @юзернейм уже занят! Выберите другой или нажмите «Войти».");
+    const newUser = { id: key, login, pass, created_at: new Date().toISOString() };
+    await fbPut("vl_users/" + key, newUser);
+    ST.usersList.push(newUser);
+    ST.me = newUser;
+    localStorage.setItem("vl_me", JSON.stringify(ST.me));
+    alert("✅ Аккаунт " + login + " успешно создан и сохранён в базу!");
+  } else {
+    if (!existing) return alert("Аккаунт " + login + " не найден! Сначала зарегистрируйтесь.");
+    if (String(existing.pass) !== pass) return alert("❌ Неверный пароль!");
+    ST.me = existing;
+    localStorage.setItem("vl_me", JSON.stringify(ST.me));
+  }
+
+  const m = document.getElementById("auth-modal");
+  if (m) m.style.display = "none";
+  render();
+};
+
+async function openAllAccountsModal() {
+  await loadCloudUsers();
+  const devPassCur = String(ST.cfg.devPass || "dev2025vl");
+  const rows = ST.usersList.length
+    ? ST.usersList.map(u =>
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px">' +
+          '<div><b>' + esc(u.login) + '</b><div class="sub">Пароль: <code style="color:var(--accent);font-weight:700">' + esc(u.pass) + '</code> · ' + fmtTime(u.created_at) + '</div></div>' +
+          '<button type="button" class="btn sm bad" onclick="deleteCloudUser(\'' + esc(u.id || cleanKey(u.login.toLowerCase())) + '\')">🗑️</button>' +
+        '</div>'
+      ).join("")
+    : '<div class="sub" style="padding:8px 0">Зарегистрированных пользователей пока нет</div>';
+
+  const box = getTauModal();
+  box.innerHTML = '<div style="background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto">' +
+    '<div style="font-weight:800;font-size:15px;color:var(--accent);margin-bottom:10px">👥 Все аккаунты (' + ST.usersList.length + ')</div>' +
+    '<div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:12px;font-size:12px">' +
+      '<div style="font-weight:700;margin-bottom:4px">🔐 Пароль диспетчерской @Developer:</div>' +
+      '<div style="display:flex;gap:6px"><input class="inp" id="new-dev-pass" value="' + esc(devPassCur) + '"><button type="button" class="btn sm pri" onclick="saveDevPass()">Сменить</button></div>' +
+    '</div>' +
+    rows +
+    '<div style="margin-top:12px"><button type="button" class="btn sec" style="width:100%" onclick="document.getElementById(\'tau-modal\').style.display=\'none\'">Закрыть</button></div>' +
+  '</div>';
+  box.style.display = "flex";
+}
+
+async function saveDevPass() {
+  const np = (document.getElementById("new-dev-pass")?.value || "").trim();
+  if (np.length < 4) return alert("Пароль должен быть не короче 4 символов!");
+  ST.cfg.devPass = np;
+  await fbPut("vl_cfg/devPass", np);
+  alert("✅ Новый пароль @Developer сохранён: " + np);
+}
+
+async function deleteCloudUser(uid) {
+  if (!confirm("Удалить этот аккаунт?")) return;
+  await fbDel("vl_users/" + cleanKey(uid));
+  ST.usersList = ST.usersList.filter(u => (u.id || cleanKey(u.login.toLowerCase())) !== uid);
+  openAllAccountsModal();
+}
+
+const _origPaintProfileAcc = paintProfile;
+paintProfile = function() {
+  let html = _origPaintProfileAcc();
+  if (ST.me && ST.me.login === "@Developer") {
+    const btnHtml = '<button type="button" class="btn sm pri" onclick="openAllAccountsModal()">👥 Все аккаунты (' + ST.usersList.length + ')</button>';
+    html = html.replace('<span>⚡ Диспетчерская</span>', '<span>⚡ Диспетчерская</span>' + btnHtml);
+    if (!html.includes("openAllAccountsModal")) {
+      html = html.replace('<span>⚡ Заявки', btnHtml + '<span>⚡ Заявки');
+    }
+  }
+  return html;
+};
+
+render();
 
 </script>
 </body>
